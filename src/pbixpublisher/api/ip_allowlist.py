@@ -13,6 +13,7 @@ la API igual rechaza con 403 las conexiones de IP no autorizadas y deja constanc
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import socket
@@ -178,7 +179,8 @@ class ReloadingIpAllowlist:
     def _fileSignature(self) -> tuple | None:
         try:
             stat = self.configPath.stat()
-            return stat.st_mtime_ns, stat.st_size
+            # Incluye un resumen del contenido: en Windows dos cambios seguidos pueden compartir fecha y tamaño.
+            return stat.st_mtime_ns, stat.st_size, hashlib.sha256(self.configPath.read_bytes()).hexdigest()
         except OSError:
             return None
 

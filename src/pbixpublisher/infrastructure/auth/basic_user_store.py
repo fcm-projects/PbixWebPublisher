@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import getpass
+import hashlib
 import json
 import os
 import secrets
@@ -131,9 +132,14 @@ class ReloadingUserProvider:
     def _reloadIfChanged(self) -> None:
         try:
             stat = self.store.path.stat()
-            signature = (stat.st_mtime_ns, stat.st_size)
+            # La fecha y el tamaño no bastan: en Windows dos escrituras seguidas pueden tener la misma
+            # fecha y una rotación no cambia el tamaño. El resumen del contenido detecta todo cambio.
+            content = hashlib.sha256(self.store.path.read_bytes()).hexdigest()
+            signature = (stat.st_mtime_ns, stat.st_size, content)
         except FileNotFoundError:
             signature = None
+        except OSError:
+            return  # archivo en uso (p. ej. reemplazo en curso): se conserva lo cargado y se reintenta luego
         if signature == self._signature:
             return
         try:

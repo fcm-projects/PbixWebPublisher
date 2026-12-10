@@ -163,6 +163,28 @@ class UserStoreTests(FastHashes, unittest.TestCase):
         with self.assertRaises(AuthenticationFailed):
             authenticator.authenticate(basic("conector-2", PASSWORD))
 
+    def testRotationWithSameDateAndSizeRevokesTheOldPassword(self):
+        # En Windows la rotación puede quedar con la misma fecha del archivo y el hash tiene el mismo largo.
+        self.store.setUser("conector", PASSWORD)
+        stamp = self.store.path.stat().st_mtime_ns
+        provider = ReloadingUserProvider(self.store, checkSeconds=0)
+        authenticator = BasicAuthenticator(provider)
+        self.assertEqual(authenticator.authenticate(basic("conector", PASSWORD)).name, "conector")
+        size = self.store.path.stat().st_size
+        self.store.setUser("conector", PASSWORD[::-1])
+        os.utime(self.store.path, ns=(stamp, stamp))
+        self.assertEqual(self.store.path.stat().st_size, size, "la prueba exige el mismo tamaño")
+        with self.assertRaises(AuthenticationFailed):
+            authenticator.authenticate(basic("conector", PASSWORD))
+        self.assertEqual(authenticator.authenticate(basic("conector", PASSWORD[::-1])).name, "conector")
+
+    def testFileInUseKeepsTheLoadedUsers(self):
+        self.store.setUser("conector", PASSWORD)
+        provider = ReloadingUserProvider(self.store, checkSeconds=0)
+        self.assertIn("conector", provider())
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError("en uso")):
+            self.assertIn("conector", provider())
+
     def testCorruptFileKeepsTheLastValidUsers(self):
         self.store.setUser("conector", PASSWORD)
         provider = ReloadingUserProvider(self.store, checkSeconds=0)

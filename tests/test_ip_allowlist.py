@@ -199,6 +199,17 @@ class ReloadTests(unittest.TestCase):
         with self.assertLogs("pbixpublisher.api.ip_allowlist", "WARNING"):
             self.assertFalse(self.provider().isAllowed("10.10.1.25"), "baja inmediata")
 
+    def testChangeWithSameDateAndSizeIsDetected(self):
+        # En Windows dos guardados seguidos pueden compartir fecha; aquí además el tamaño es idéntico.
+        self.assertTrue(self.provider().isAllowed("10.10.1.25"))
+        stamp = self.path.stat().st_mtime_ns
+        self.path.write_text(json.dumps({"api": {"allowedClientIps": ["10.10.1.40"]}}), encoding="utf-8")
+        os.utime(self.path, ns=(stamp, stamp))
+        self.now[0] = 3
+        with self.assertLogs("pbixpublisher.api.ip_allowlist", "WARNING"):
+            self.assertFalse(self.provider().isAllowed("10.10.1.25"))
+        self.assertTrue(self.provider().isAllowed("10.10.1.40"))
+
     def testAnInvalidEditKeepsTheLastValidList(self):
         self.write('{"api": {"allowedClientIps": ["10.10.1.25", ')   # guardado a medio editar
         self.now[0] = 3
