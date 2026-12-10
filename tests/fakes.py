@@ -77,8 +77,10 @@ class FakeRepository(ISourceFileRepository):
 class SlowPublisher(IReportPublisher):
     """Mide la concurrencia real: total, de archivos grandes y por modelo."""
 
-    def __init__(self, delay=0.05, largeThreshold=1000, failFor=()):
-        self.delay, self.largeThreshold, self.failFor = delay, largeThreshold, set(failFor)
+    def __init__(self, delay=0.05, largeThreshold=1000, failFor=(), gate=None):
+        # gate: threading.Event opcional. Si se indica, cada publicación espera la señal en lugar de un
+        # tiempo fijo, para que las pruebas de concurrencia no dependan de la velocidad del equipo.
+        self.delay, self.largeThreshold, self.failFor, self.gate = delay, largeThreshold, set(failFor), gate
         self.lock = threading.Lock()
         self.calls = self.active = self.activeLarge = self.maxActive = self.maxActiveLarge = 0
         self.activePerModel, self.maxActivePerModel = {}, {}
@@ -100,7 +102,10 @@ class SlowPublisher(IReportPublisher):
             self.maxActive = max(self.maxActive, self.active)
             self.maxActiveLarge = max(self.maxActiveLarge, self.activeLarge)
             self.maxActivePerModel[key] = max(self.maxActivePerModel.get(key, 0), self.activePerModel[key])
-        time.sleep(self.delay)
+        if self.gate is not None:
+            self.gate.wait(timeout=10)
+        else:
+            time.sleep(self.delay)
         with self.lock:
             self.active -= 1
             self.activeLarge -= isLarge

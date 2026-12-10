@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="brand/png/pwp-lockup-1600.png" alt="PbixWebPublisher" width="420">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/png/pwp-lockup-inverse-1600.png">
+    <img src="brand/png/pwp-lockup-1600.png" alt="PbixWebPublisher" width="420">
+  </picture>
 </p>
 
 <p align="center">

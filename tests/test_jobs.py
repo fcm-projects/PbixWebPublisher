@@ -1,4 +1,6 @@
 import sqlite3
+import threading
+import time
 import unittest
 from datetime import datetime, timezone
 
@@ -28,10 +30,11 @@ class RecordingObserver(IJobObserver):
         self.finished.append((job.jobId, job.status))
 
 
-def buildSystem(files, delay=0.02, maxParallel=3, maxParallelLarge=1, failFor=(), allowed=("*",), observers=None):
+def buildSystem(files, delay=0.02, maxParallel=3, maxParallelLarge=1, failFor=(), allowed=("*",), observers=None,
+                gate=None):
     repository = FakeRepository(files)
     store = SqliteJobStore(tempDir() / "jobs.db")
-    publisher = SlowPublisher(delay, failFor=failFor)
+    publisher = SlowPublisher(delay, failFor=failFor, gate=gate)
     policy = PublicationPolicy(allowedReportNames=allowed, largeFileThresholdBytes=1000)
     publish = PublishReportUseCase(publisher, MemoryRegistry(), policy, WORKSPACE,
                                       folderService=FakeFolderService())
@@ -137,8 +140,17 @@ class DispatcherTests(unittest.TestCase):
         files = {index: makeSource(f"item-{index}", f"R{index}.pbix") for index in range(1, 5)}
         files[5] = makeSource("item-5", "Produccion.pbix", size=2000)
         files[6] = makeSource("item-6", "Cierre.pbix", size=2000)
-        submit, store, dispatcher, publisher, _ = buildSystem(files, delay=0.1, maxParallel=3, maxParallelLarge=1)
-        ids = [submit.execute(request(index)).job.jobId for index in files]
+        gate = threading.Event()  # las publicaciones quedan "en curso" hasta liberar la señal
+        submit, store, dispatcher, publisher, _ = buildSystem(files, maxParallel=3, maxParallelLarge=1, gate=gate)
+        try:
+            ids = [submit.execute(request(index)).job.jobId for index in files]
+            # Con 4 normales y 2 grandes en cola, deben quedar exactamente 3 normales + 1 grande en curso.
+            self.assertTrue(waitUntil(lambda: publisher.active == 4))
+            time.sleep(0.3)  # margen para comprobar que no arranca un quinto trabajo
+            self.assertEqual(publisher.active, 4)
+            self.assertEqual(publisher.activeLarge, 1)
+        finally:
+            gate.set()
         self.assertTrue(waitUntil(lambda: allFinished(store, ids)))
         self.assertEqual(publisher.maxActive, 4)       # 3 normales + 1 grande
         self.assertEqual(publisher.maxActiveLarge, 1)  # nunca dos grandes a la vez
