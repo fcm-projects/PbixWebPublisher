@@ -1,0 +1,775 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "PbixWebPublisher",
+    "version": "1.0.0",
+    "description": "Publica en Power BI los .pbix de SharePoint y genera su enlace Publish to web."
+  },
+  "host": "127.0.0.1:8443",
+  "basePath": "/api/v1",
+  "schemes": [
+    "http"
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "paths": {
+    "/publications": {
+      "post": {
+        "operationId": "SubmitPublication",
+        "summary": "Publicar un .pbix de SharePoint",
+        "description": "Encola la publicación y espera el resultado (patrón asíncrono: la acción termina cuando el trabajo finaliza).",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PublicationRequest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trabajo terminado",
+            "schema": {
+              "$ref": "#/definitions/Job"
+            }
+          },
+          "202": {
+            "description": "Solicitud aceptada; consultar Location",
+            "schema": {
+              "$ref": "#/definitions/Job"
+            },
+            "headers": {
+              "Location": {
+                "type": "string"
+              },
+              "Retry-After": {
+                "type": "integer"
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud incompleta o inválida",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Sin permiso Publications.Submit",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "Archivo o trabajo no encontrado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "422": {
+            "description": "No cumple la política (extensión, tamaño, área de trabajo)",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "502": {
+            "description": "Error de SharePoint o Power BI",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "ListPublications",
+        "summary": "Listar publicaciones recientes",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "Queued",
+              "Running",
+              "Succeeded",
+              "Failed"
+            ],
+            "x-ms-summary": "Estado"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "default": 50,
+            "x-ms-summary": "Cantidad máxima"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista",
+            "schema": {
+              "$ref": "#/definitions/JobList"
+            }
+          },
+          "400": {
+            "description": "Solicitud incompleta o inválida",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Sin permiso Publications.Submit",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "Archivo o trabajo no encontrado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "422": {
+            "description": "No cumple la política (extensión, tamaño, área de trabajo)",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "502": {
+            "description": "Error de SharePoint o Power BI",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/publications/{jobId}": {
+      "get": {
+        "operationId": "GetPublication",
+        "summary": "Consultar el estado de una publicación",
+        "description": "Responde 200 siempre; útil en Power Apps o en bucles «Hasta que».",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "x-ms-summary": "ID del trabajo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado actual",
+            "schema": {
+              "$ref": "#/definitions/Job"
+            }
+          },
+          "400": {
+            "description": "Solicitud incompleta o inválida",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Sin permiso Publications.Submit",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "Archivo o trabajo no encontrado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "422": {
+            "description": "No cumple la política (extensión, tamaño, área de trabajo)",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "502": {
+            "description": "Error de SharePoint o Power BI",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/publications/{jobId}/operation": {
+      "get": {
+        "operationId": "GetPublicationOperation",
+        "summary": "Operación asíncrona (uso interno del conector)",
+        "x-ms-visibility": "internal",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "x-ms-summary": "ID del trabajo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Terminado",
+            "schema": {
+              "$ref": "#/definitions/Job"
+            }
+          },
+          "202": {
+            "description": "En curso",
+            "schema": {
+              "$ref": "#/definitions/Job"
+            }
+          },
+          "400": {
+            "description": "Solicitud incompleta o inválida",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Sin permiso Publications.Submit",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "Archivo o trabajo no encontrado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "422": {
+            "description": "No cumple la política (extensión, tamaño, área de trabajo)",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "502": {
+            "description": "Error de SharePoint o Power BI",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "GetHealth",
+        "summary": "Estado del servicio",
+        "x-ms-visibility": "advanced",
+        "responses": {
+          "200": {
+            "description": "Servicio disponible",
+            "schema": {
+              "$ref": "#/definitions/Health"
+            }
+          }
+        },
+        "description": "Estado del servicio y de sus sesiones. Úselo en un flujo programado para avisar a TI si una sesión vence."
+      }
+    },
+    "/public-links": {
+      "post": {
+        "operationId": "CreatePublicLink",
+        "summary": "Generar enlace público",
+        "description": "Genera o reutiliza el enlace Publish to web de un archivo ya publicado en el área de trabajo central.",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PublicLinkRequest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enlace generado o reutilizado",
+            "schema": {
+              "$ref": "#/definitions/PublicLink"
+            }
+          },
+          "422": {
+            "description": "No publicado, fuera de la lista blanca o publicación web deshabilitada",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "502": {
+            "description": "Falló la llamada al portal de Power BI",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/public-links/{reportId}": {
+      "get": {
+        "operationId": "GetPublicLink",
+        "summary": "Consultar enlace público",
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "x-ms-summary": "ID del informe"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enlace registrado",
+            "schema": {
+              "$ref": "#/definitions/PublicLink"
+            }
+          },
+          "404": {
+            "description": "El informe no tiene enlace público",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "PublicationRequest": {
+      "type": "object",
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "type": "object",
+          "x-ms-summary": "Archivo en SharePoint",
+          "properties": {
+            "listItemId": {
+              "type": "integer",
+              "x-ms-summary": "ID del elemento",
+              "description": "ID que entregan los desencadenadores de SharePoint."
+            },
+            "driveItemId": {
+              "type": "string",
+              "x-ms-summary": "ID del archivo (Graph)",
+              "x-ms-visibility": "advanced"
+            },
+            "filePath": {
+              "type": "string",
+              "x-ms-summary": "Ruta en la biblioteca",
+              "x-ms-visibility": "advanced"
+            },
+            "libraryName": {
+              "type": "string",
+              "x-ms-summary": "Biblioteca",
+              "x-ms-visibility": "advanced"
+            },
+            "siteUrl": {
+              "type": "string",
+              "x-ms-summary": "Sitio",
+              "x-ms-visibility": "advanced"
+            }
+          }
+        },
+        "workspaceId": {
+          "type": "string",
+          "x-ms-summary": "ID del área de trabajo (opcional)",
+          "description": "No es necesario: siempre se publica en el área central de TI. Si se envía, debe coincidir con ella.",
+          "x-ms-visibility": "internal"
+        },
+        "changeSummary": {
+          "type": "string",
+          "x-ms-summary": "Resumen del cambio"
+        },
+        "requestedBy": {
+          "type": "string",
+          "x-ms-summary": "Solicitado por",
+          "x-ms-visibility": "advanced"
+        },
+        "callbackUrl": {
+          "type": "string",
+          "x-ms-summary": "URL de aviso",
+          "x-ms-visibility": "advanced"
+        }
+      }
+    },
+    "Job": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "x-ms-summary": "ID del trabajo"
+        },
+        "status": {
+          "type": "string",
+          "x-ms-summary": "Estado"
+        },
+        "isFinal": {
+          "type": "boolean",
+          "x-ms-summary": "Terminado"
+        },
+        "isDuplicate": {
+          "type": "boolean",
+          "x-ms-summary": "Solicitud repetida"
+        },
+        "createdAt": {
+          "type": "string",
+          "x-ms-summary": "Creado",
+          "description": "Fecha y hora ISO 8601 en UTC"
+        },
+        "startedAt": {
+          "type": "string",
+          "x-ms-summary": "Iniciado",
+          "description": "Fecha y hora ISO 8601 en UTC",
+          "x-nullable": true
+        },
+        "finishedAt": {
+          "type": "string",
+          "x-ms-summary": "Finalizado",
+          "description": "Fecha y hora ISO 8601 en UTC",
+          "x-nullable": true
+        },
+        "attempts": {
+          "type": "integer",
+          "x-ms-summary": "Intentos",
+          "format": "int32"
+        },
+        "workspaceId": {
+          "type": "string",
+          "x-ms-summary": "Área de trabajo"
+        },
+        "requestedBy": {
+          "type": "string",
+          "x-ms-summary": "Solicitado por"
+        },
+        "file": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "x-ms-summary": "Archivo"
+            },
+            "folder": {
+              "type": "string",
+              "x-ms-summary": "Carpeta del área"
+            },
+            "sizeMb": {
+              "type": "number",
+              "x-ms-summary": "Tamaño (MB)",
+              "format": "float"
+            },
+            "webUrl": {
+              "type": "string",
+              "x-ms-summary": "URL del archivo"
+            },
+            "itemId": {
+              "type": "string"
+            }
+          }
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "reportId": {
+              "type": "string",
+              "x-ms-summary": "ID del reporte"
+            },
+            "reportName": {
+              "type": "string",
+              "x-ms-summary": "Nombre del reporte"
+            },
+            "reportWebUrl": {
+              "type": "string",
+              "x-ms-summary": "URL del reporte"
+            },
+            "publicUrl": {
+              "type": "string",
+              "x-ms-summary": "Enlace público",
+              "description": "Enlace público vigente si el informe ya tenía uno; se genera con CreatePublicLink.",
+              "x-nullable": true
+            },
+            "iframeHtml": {
+              "type": "string",
+              "x-ms-summary": "Código iframe",
+              "x-nullable": true
+            }
+          },
+          "x-nullable": true
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "x-ms-summary": "Código de error"
+            },
+            "message": {
+              "type": "string",
+              "x-ms-summary": "Mensaje de error"
+            }
+          },
+          "x-nullable": true
+        },
+        "links": {
+          "type": "object",
+          "properties": {
+            "self": {
+              "type": "string"
+            },
+            "operation": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "JobList": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Job"
+          }
+        }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "PublicLinkRequest": {
+      "type": "object",
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "type": "object",
+          "x-ms-summary": "Archivo en SharePoint",
+          "properties": {
+            "listItemId": {
+              "type": "integer",
+              "x-ms-summary": "ID del elemento",
+              "description": "ID que entregan los desencadenadores de SharePoint."
+            },
+            "driveItemId": {
+              "type": "string",
+              "x-ms-summary": "ID del archivo (Graph)",
+              "x-ms-visibility": "advanced"
+            },
+            "filePath": {
+              "type": "string",
+              "x-ms-summary": "Ruta en la biblioteca",
+              "x-ms-visibility": "advanced"
+            },
+            "libraryName": {
+              "type": "string",
+              "x-ms-summary": "Biblioteca",
+              "x-ms-visibility": "advanced"
+            },
+            "siteUrl": {
+              "type": "string",
+              "x-ms-summary": "Sitio",
+              "x-ms-visibility": "advanced"
+            }
+          }
+        }
+      }
+    },
+    "PublicLink": {
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "x-ms-summary": "ID del informe"
+        },
+        "reportName": {
+          "type": "string",
+          "x-ms-summary": "Informe"
+        },
+        "reportWebUrl": {
+          "type": "string",
+          "x-ms-summary": "Enlace interno"
+        },
+        "publicUrl": {
+          "type": "string",
+          "x-ms-summary": "Enlace público"
+        },
+        "iframeHtml": {
+          "type": "string",
+          "x-ms-summary": "Código para insertar"
+        },
+        "isNewLink": {
+          "type": "boolean",
+          "x-ms-summary": "Enlace nuevo"
+        },
+        "createdAt": {
+          "type": "string",
+          "x-ms-summary": "Creado",
+          "description": "Fecha y hora ISO 8601 en UTC"
+        },
+        "replacedUrl": {
+          "type": "string",
+          "x-ms-summary": "Enlace reemplazado",
+          "description": "Enlace anterior que ya no existía en Power BI y fue reemplazado",
+          "x-nullable": true
+        }
+      }
+    },
+    "SessionStatus": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "x-ms-summary": "Sesión",
+          "description": "principal o portal"
+        },
+        "description": {
+          "type": "string",
+          "x-ms-summary": "Descripción"
+        },
+        "status": {
+          "type": "string",
+          "x-ms-summary": "Estado de la sesión",
+          "description": "ok, expired o error"
+        },
+        "loginCommand": {
+          "type": "string",
+          "x-ms-summary": "Comando de inicio de sesión"
+        },
+        "message": {
+          "type": "string",
+          "x-ms-summary": "Mensaje",
+          "x-nullable": true
+        }
+      }
+    },
+    "Health": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "x-ms-summary": "Estado",
+          "description": "ok, o degraded si alguna sesión no está vigente"
+        },
+        "version": {
+          "type": "string",
+          "x-ms-summary": "Versión"
+        },
+        "pendingJobs": {
+          "type": "integer",
+          "x-ms-summary": "Trabajos pendientes",
+          "format": "int32"
+        },
+        "jobsByStatus": {
+          "type": "object",
+          "x-ms-summary": "Trabajos por estado",
+          "description": "Cantidad de trabajos por estado (Queued, Running, Succeeded, Failed)",
+          "properties": {
+            "Queued": {
+              "type": "integer",
+              "format": "int32",
+              "x-ms-summary": "Queued"
+            },
+            "Running": {
+              "type": "integer",
+              "format": "int32",
+              "x-ms-summary": "Running"
+            },
+            "Succeeded": {
+              "type": "integer",
+              "format": "int32",
+              "x-ms-summary": "Succeeded"
+            },
+            "Failed": {
+              "type": "integer",
+              "format": "int32",
+              "x-ms-summary": "Failed"
+            }
+          }
+        },
+        "sessions": {
+          "type": "array",
+          "x-ms-summary": "Sesiones",
+          "items": {
+            "$ref": "#/definitions/SessionStatus"
+          }
+        }
+      }
+    }
+  },
+  "securityDefinitions": {
+    "basic_auth": {
+      "type": "basic"
+    }
+  },
+  "security": [
+    {
+      "basic_auth": []
+    }
+  ]
+}

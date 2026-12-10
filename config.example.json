@@ -1,0 +1,164 @@
+{
+  "workspaceId": "bbbbbbbb-2222-4222-8222-222222222222",
+  "auth": {
+    "tenantId": "aaaaaaaa-1111-4111-8111-111111111111",
+    "clientId": "00000000-0000-0000-0000-000000000000",
+    "importAuthMode": "delegated",
+    "delegatedUsername": "publisher-bot@contoso.com",
+    "clientSecretEnvVar": "PBIX_PUBLISHER_CLIENT_SECRET",
+    "tokenCachePath": ".cache/principal_session.json"
+  },
+  "api": {
+    "host": "127.0.0.1",
+    "port": 8443,
+    "allowedClientIps": [],
+    "publicBaseUrl": "http://127.0.0.1:8443",
+    "sslCertFile": "",
+    "sslKeyFile": "",
+    "enableDocs": true,
+    "allowedCallbackHosts": [
+      "*.logic.azure.com"
+    ],
+    "authentication": {
+      "mode": "basic",
+      "basicUsersFile": ".secrets/basic_users.json",
+      "basicUsersEnvVar": "PBIX_PUBLISHER_BASIC_USERS",
+      "audiences": [
+        "api://pbixwebpublisher"
+      ],
+      "requiredPermission": "Publications.Submit",
+      "allowedClientIds": [],
+      "apiKeyEnvVar": "PBIX_PUBLISHER_API_KEYS"
+    }
+  },
+  "jobs": {
+    "databasePath": "data/jobs.db",
+    "workDir": "data/work",
+    "lockFile": "data/api.lock",
+    "maxParallelUploads": 3,
+    "maxParallelLargeUploads": 1,
+    "retentionDays": 90
+  },
+  "logging": {
+    "file": "logs/api.log",
+    "maxMb": 10,
+    "backupCount": 10,
+    "level": "INFO"
+  },
+  "tuning": {
+    "httpTimeoutSeconds": 600,
+    "httpMaxRetries": 4,
+    "importPollSeconds": 5,
+    "importTimeoutMinutes": 60,
+    "largeFileThresholdMb": 1024,
+    "retryAfterSeconds": 30,
+    "largeRetryAfterSeconds": 60,
+    "sessionCheckCacheSeconds": 60
+  },
+  "sharepoint": {
+    "siteUrl": "https://contoso.sharepoint.com/sites/BI",
+    "libraryName": "Reportes PBIX",
+    "columns": {},
+    "writeBack": true,
+    "embedRegistryListName": "Enlaces Publicos Power BI",
+    "historyListName": "Historial Publicaciones Power BI",
+    "texts": {
+      "statusProcessing": "En proceso",
+      "statusPublished": "Publicado",
+      "statusError": "Error",
+      "jobInProgress": "Trabajo {jobId} en proceso.",
+      "published": "Publicado en el área de trabajo.",
+      "publishedWithLink": "Publicado en el área de trabajo. El enlace público existente sigue vigente.",
+      "linkCreated": "Enlace público generado.",
+      "linkReused": "Se reutilizó el enlace público existente.",
+      "linkRecreated": "El enlace anterior ya no existía en Power BI; se generó uno nuevo."
+    }
+  },
+  "storage": {
+    "registryPath": "data/embed_registry.json"
+  },
+  "policy": {
+    "maxSizeMb": 1300,
+    "publicLinksEnabled": false,
+    "allowedReportNames": [
+      "Reporte de prueba"
+    ]
+  },
+  "portalRecipe": {
+    "enabled": false,
+    "auth": {
+      "clientId": ""
+    },
+    "clusterNumber": 4,
+    "portalVersion": "auto",
+    "portalVersionFallback": "13.0.28522.1351",
+    "portalVersionSource": {
+      "url": "https://app.powerbi.com/view?r=",
+      "pattern": "powerbi\\.build\\s*=\\s*['\"](\\d+(?:\\.\\d+){2,3})['\"]",
+      "cacheHours": 12
+    },
+    "publicLink": {
+      "baseUrl": "https://app.powerbi.com/view?r=",
+      "payload": {
+        "k": "{key}",
+        "t": "{tenantId}",
+        "c": "{clusterNumber}"
+      },
+      "iframeWidth": 1140,
+      "iframeHeight": 541.25
+    },
+    "linkCheck": {
+      "step": "findExistingEmbedCode",
+      "path": "[objectId={key}].disabled",
+      "inactiveWhen": true
+    },
+    "linkVariable": "embedValue",
+    "staticHeaders": {
+      "X-PowerBI-HostEnv": "Power BI Web App"
+    },
+    "steps": [
+      {
+        "name": "findExistingEmbedCode",
+        "method": "GET",
+        "urlTemplate": "https://wabi-south-central-us-redirect.analysis.windows.net/snapshots/embed/workspaces/{workspaceId}/reports/{reportId}/interactive",
+        "extract": {
+          "embedValue": "[disabled=false].objectId"
+        },
+        "optional": true
+      },
+      {
+        "name": "createEmbedCode",
+        "method": "POST",
+        "urlTemplate": "https://wabi-south-central-us-redirect.analysis.windows.net/snapshots/embed/workspaces/{workspaceId}/reports/{reportId}",
+        "skipIfDefined": "embedValue",
+        "bodyTemplate": {
+          "snapshotEmbedResource": "{}",
+          "options": {
+            "name": "{reportName}",
+            "culture": "{\"resourceLang\":\"es\",\"cultureLang\":\"es\"}",
+            "version": "{portalVersion}",
+            "type": "Report",
+            "size": {
+              "height": 0,
+              "width": 0
+            },
+            "embedType": 1
+          }
+        },
+        "extract": {
+          "embedValue": "objectId"
+        },
+        "optional": true
+      },
+      {
+        "name": "readCreatedEmbedCode",
+        "method": "GET",
+        "urlTemplate": "https://wabi-south-central-us-redirect.analysis.windows.net/snapshots/embed/workspaces/{workspaceId}/reports/{reportId}/interactive",
+        "skipIfDefined": "embedValue",
+        "extract": {
+          "embedValue": "[disabled=false].objectId"
+        }
+      }
+    ]
+  }
+}

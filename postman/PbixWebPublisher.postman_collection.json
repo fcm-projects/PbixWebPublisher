@@ -1,0 +1,633 @@
+{
+  "info": {
+    "name": "PbixWebPublisher – API v1.0",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Pruebas documentadas de **PbixWebPublisher v1.0**: publicación de un .pbix de SharePoint en el área de trabajo central de TI y generación de su enlace público (*Publish to web*).\n\n## Orden de ejecución\n1. **00 · Servicio**: confirmar que la API responde y su versión.\n2. **01 · Publicar en el área de trabajo**: solicitar, esperar el resultado y consultar el trabajo.\n3. **02 · Enlace público**: generar, reutilizar y consultar el enlace (solo para informes de la lista blanca).\n4. **03 · Validaciones**: rechazos esperados; no modifican nada.\n\nCada solicitud guarda en las variables de la colección lo que necesita la siguiente (`jobId`, `operationUrl`, `reportId`, `publicUrl`). La pestaña **Test Results** muestra si el paso cumplió lo esperado.\n\n## Variables\n| Variable | Uso |\n|---|---|\n| `baseUrl` | Dirección de la API (local: `http://127.0.0.1:8443`) |\n| `filePath` | Ruta del .pbix dentro de la biblioteca *Reportes PBIX*: `Área/Archivo.pbix` |\n| `changeSummary` | Resumen de cambios que queda en el historial |\n| `jobId`, `operationUrl` | Se llenan en 1.1 |\n| `reportId` | Se llena en 1.2 o 2.1 |\n| `publicUrl` | Se llena en 2.1 |\n| `basicUser`, `basicPassword` | Credenciales Basic del servidor (vacías en local) |\n\n## Requisitos\n- *Serve* en ejecución y sesión válida de la cuenta de servicio (comando `login`).\n- Para la carpeta 02: `policy.publicLinksEnabled = true`, `portalRecipe.enabled = true`, el nombre del informe (archivo sin `.pbix`) en `policy.allowedReportNames` y el token del portal configurado (`portalRecipe.auth`, validado con el comando `portal-probe`).\n- Autenticación: la colección usa *Basic Auth* con las variables `basicUser` y `basicPassword` (modo `basic` del servidor). En local con modo `none` se dejan vacías. Guarde la contraseña solo en el valor actual (*Current value*) de la variable, no en el inicial, para que no se sincronice en la nube de Postman.\n\n## Limpieza después de las pruebas\nLos enlaces públicos de prueba se eliminan en Power BI: ⚙ → *Administrar códigos para insertar*. Quite también la fila correspondiente en la lista *Enlaces Publicos Power BI*."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8443"
+    },
+    {
+      "key": "filePath",
+      "value": "Finanzas/Informe de prueba.pbix"
+    },
+    {
+      "key": "changeSummary",
+      "value": "Prueba de publicación"
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "operationUrl",
+      "value": ""
+    },
+    {
+      "key": "reportId",
+      "value": ""
+    },
+    {
+      "key": "publicUrl",
+      "value": ""
+    },
+    {
+      "key": "pollCount",
+      "value": "0"
+    },
+    {
+      "key": "basicUser",
+      "value": ""
+    },
+    {
+      "key": "basicPassword",
+      "value": ""
+    }
+  ],
+  "auth": {
+    "type": "basic",
+    "basic": [
+      {
+        "key": "username",
+        "value": "{{basicUser}}",
+        "type": "string"
+      },
+      {
+        "key": "password",
+        "value": "{{basicPassword}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "00 · Servicio",
+      "description": "Comprueba que la API está en línea antes de empezar.",
+      "item": [
+        {
+          "name": "0.1 Estado del servicio",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health"
+              ]
+            },
+            "description": "Devuelve el estado, la versión instalada, los trabajos pendientes y el estado de cada sesión. Esperado: **200** con `status` = `ok`. Si una sesión venció, `status` = `degraded` y la sesión indica el comando que debe ejecutarse en el servidor (`login` o `login --portal`)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"La API responde (200)\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(`Versión instalada: ${body.version}`, () => pm.expect(body.version).to.match(/^[1-9]\\d*\\.\\d+\\.\\d+$/));",
+                  "pm.test(`Trabajos pendientes: ${body.pendingJobs}`, () => pm.expect(body.pendingJobs).to.be.a(\"number\"));",
+                  "(body.sessions || []).forEach(session => {",
+                  "    pm.test(`Sesión ${session.name}: ${session.status}${session.message ? \" – \" + session.message : \"\"}`,",
+                  "            () => pm.expect(session.status).to.eql(\"ok\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 · Publicar en el área de trabajo",
+      "description": "Publica el .pbix de `filePath` en el área central **Publicación Web**, dentro de la carpeta de su área (primera carpeta de SharePoint). **No genera enlace público.**\n\nLa publicación es asíncrona: 1.1 responde **202** de inmediato y 1.2 se consulta hasta que el trabajo termine.\n\n**Qué verificar al terminar**\n- SharePoint (columnas del archivo): Estado = *Publicado*, ID del informe lleno, Enlace público vacío.\n- Power BI: el informe dentro de la carpeta del área.\n- Lista *Historial Publicaciones Power BI*: una fila nueva con el área.",
+      "item": [
+        {
+          "name": "1.1 Solicitar publicación",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publications"
+              ]
+            },
+            "description": "Encola la publicación. Esperado: **202** con el trabajo en `Queued` y el encabezado `Location` (URL de la operación).\n\nSi ya hay un trabajo activo para el mismo archivo, se devuelve ese trabajo con `isDuplicate: true` y no se crea otro.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file\": {\n    \"filePath\": \"{{filePath}}\"\n  },\n  \"changeSummary\": \"{{changeSummary}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function showError(body) {",
+                  "    const error = (body && body.error) || {};",
+                  "    pm.test(`HTTP ${pm.response.code} ${error.code || \"\"}: ${error.message || pm.response.text()}`, () => pm.expect.fail(error.message));",
+                  "}",
+                  "",
+                  "pm.collectionVariables.set(\"pollCount\", \"0\");",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code !== 202) { showError(body); return; }",
+                  "pm.test(\"Solicitud aceptada (202)\", () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set(\"jobId\", body.jobId);",
+                  "pm.collectionVariables.set(\"operationUrl\", pm.response.headers.get(\"Location\") || body.links.operation);",
+                  "pm.test(`Trabajo ${body.jobId} en estado ${body.status}`, () => pm.expect([\"Queued\", \"Running\"]).to.include(body.status));",
+                  "pm.test(`Carpeta del área: ${body.file.folder}`, () => pm.expect(body.file.folder).to.be.a(\"string\"));",
+                  "if (body.isDuplicate) console.log(\"Se reutilizó un trabajo activo para el mismo archivo: \" + body.jobId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 Esperar el resultado (operación)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{operationUrl}}",
+              "host": [
+                "{{operationUrl}}"
+              ]
+            },
+            "description": "Patrón asíncrono: responde **202** mientras el trabajo está en cola o en curso (respetar el encabezado `Retry-After`) y **200** cuando termina.\n\n- Con *Send*: vuelva a enviar hasta obtener 200.\n- Con el *Collection Runner*: la solicitud se repite sola (máximo 120 veces); configure un *Delay* de 5000 ms.\n\nAl terminar con éxito guarda `reportId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function showError(body) {",
+                  "    const error = (body && body.error) || {};",
+                  "    pm.test(`HTTP ${pm.response.code} ${error.code || \"\"}: ${error.message || pm.response.text()}`, () => pm.expect.fail(error.message));",
+                  "}",
+                  "",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 202) {",
+                  "    const count = Number(pm.collectionVariables.get(\"pollCount\") || 0) + 1;",
+                  "    pm.collectionVariables.set(\"pollCount\", String(count));",
+                  "    pm.test(`En curso (${body.status}); reintentar en ${pm.response.headers.get(\"Retry-After\")} s`, () => pm.expect(body.isFinal).to.be.false);",
+                  "    if (count < 120) {",
+                  "        (pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest : postman.setNextRequest)(pm.info.requestName);",
+                  "    }",
+                  "    return;",
+                  "}",
+                  "if (pm.response.code !== 200) { showError(body); return; }",
+                  "pm.test(\"El trabajo terminó (200)\", () => pm.expect(body.isFinal).to.be.true);",
+                  "const failure = body.error ? `${body.error.code}: ${body.error.message}` : \"\";",
+                  "pm.test(`Resultado: ${body.status} ${failure}`, () => pm.expect(body.status).to.eql(\"Succeeded\"));",
+                  "if (body.result) {",
+                  "    pm.collectionVariables.set(\"reportId\", body.result.reportId);",
+                  "    pm.test(`Informe ${body.result.reportName} (${body.result.reportId})`, () => pm.expect(body.result.reportId).to.be.a(\"string\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 Consultar el trabajo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publications/{{jobId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publications",
+                "{{jobId}}"
+              ]
+            },
+            "description": "Devuelve el trabajo con todo su detalle en cualquier estado (siempre **200**, sin esperar). Útil para revisar fechas, intentos, error o resultado."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function showError(body) {",
+                  "    const error = (body && body.error) || {};",
+                  "    pm.test(`HTTP ${pm.response.code} ${error.code || \"\"}: ${error.message || pm.response.text()}`, () => pm.expect.fail(error.message));",
+                  "}",
+                  "",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code !== 200) { showError(body); return; }",
+                  "pm.test(`Trabajo ${body.jobId}: ${body.status} (intentos: ${body.attempts})`, () => pm.response.to.have.status(200));",
+                  "if (body.error) console.log(\"Error del trabajo:\", body.error.code, body.error.message);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.4 Listar publicaciones recientes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publications?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publications"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "status",
+                  "value": "Succeeded",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Lista los trabajos más recientes. Filtros opcionales: `status` (Queued, Running, Succeeded, Failed) y `limit` (1 a 500)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Listado obtenido (200)\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(`Trabajos listados: ${body.count}`, () => pm.expect(body.items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Enlace público",
+      "description": "Genera el enlace *Publish to web* del archivo **ya publicado** (01). El enlace es público: cualquiera que lo tenga ve el informe sin iniciar sesión.\n\n**Qué verificar**\n- Abrir `publicUrl` en una ventana de incógnito: el informe se ve sin iniciar sesión.\n- SharePoint: columna Enlace público llena y mensaje *Enlace público generado.*\n- Lista *Enlaces Publicos Power BI*: una fila con el `reportId`.\n- Power BI, ⚙ → *Administrar códigos para insertar*: aparece el código del informe.",
+      "item": [
+        {
+          "name": "2.1 Generar enlace público",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public-links",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public-links"
+              ]
+            },
+            "description": "Crea el código de inserción en Power BI (o reutiliza uno existente) y registra el enlace. Esperado: **200** con `publicUrl` e `isNewLink: true`. Si el enlace registrado fue eliminado o desactivado en Power BI, se genera uno nuevo y el anterior aparece en `replacedUrl`.\n\nRechazos posibles: **422** si el archivo no está publicado, el informe no está en la lista blanca o la publicación web está deshabilitada; **502** si falla la receta del portal (el mensaje trae la respuesta de Power BI). Si el portal rechaza el token (401), el mensaje indica configurar `portalRecipe.auth.clientId` (ver README, *Token para la receta del portal*).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file\": {\n    \"filePath\": \"{{filePath}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function showError(body) {",
+                  "    const error = (body && body.error) || {};",
+                  "    pm.test(`HTTP ${pm.response.code} ${error.code || \"\"}: ${error.message || pm.response.text()}`, () => pm.expect.fail(error.message));",
+                  "}",
+                  "",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code !== 200) { showError(body); return; }",
+                  "pm.collectionVariables.set(\"reportId\", body.reportId);",
+                  "pm.collectionVariables.set(\"publicUrl\", body.publicUrl);",
+                  "pm.test(\"Enlace obtenido (200)\", () => pm.response.to.have.status(200));",
+                  "pm.test(body.isNewLink ? \"Se creó un enlace nuevo\" : \"Ya existía un enlace; se reutilizó\", () => pm.expect(body.isNewLink).to.be.a(\"boolean\"));",
+                  "if (body.replacedUrl) {",
+                  "    pm.test(\"Reemplazó el enlace anterior, que ya no existía en Power BI\", () => pm.expect(body.isNewLink).to.be.true);",
+                  "    console.log(\"Enlace reemplazado:\", body.replacedUrl);",
+                  "}",
+                  "pm.test(\"Formato de enlace público de Power BI\", () => pm.expect(body.publicUrl).to.match(/^https:\\/\\/app\\.powerbi\\.com\\/view\\?r=/));",
+                  "console.log(\"Enlace público:\", body.publicUrl);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Repetir solicitud (reutiliza el enlace)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public-links",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public-links"
+              ]
+            },
+            "description": "Misma solicitud que 2.1. Esperado: **200** con el **mismo** `publicUrl` e `isNewLink: false`; no se crea otro código en Power BI.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file\": {\n    \"filePath\": \"{{filePath}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function showError(body) {",
+                  "    const error = (body && body.error) || {};",
+                  "    pm.test(`HTTP ${pm.response.code} ${error.code || \"\"}: ${error.message || pm.response.text()}`, () => pm.expect.fail(error.message));",
+                  "}",
+                  "",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code !== 200) { showError(body); return; }",
+                  "pm.test(\"Se reutilizó el enlace (isNewLink = false)\", () => pm.expect(body.isNewLink).to.be.false);",
+                  "pm.test(\"Es el mismo enlace de 2.1\", () => pm.expect(body.publicUrl).to.eql(pm.collectionVariables.get(\"publicUrl\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Consultar enlace registrado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public-links/{{reportId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public-links",
+                "{{reportId}}"
+              ]
+            },
+            "description": "Consulta el enlace registrado de un informe sin crear nada (confirma con el portal que siga activo). Esperado: **200** con el mismo `publicUrl`; **404** `PublicLinkNotFound` si el informe no tiene enlace o si el registrado ya no existe en Power BI (en ese caso, 2.1 genera uno nuevo)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function showError(body) {",
+                  "    const error = (body && body.error) || {};",
+                  "    pm.test(`HTTP ${pm.response.code} ${error.code || \"\"}: ${error.message || pm.response.text()}`, () => pm.expect.fail(error.message));",
+                  "}",
+                  "",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code !== 200) { showError(body); return; }",
+                  "pm.test(\"Enlace registrado (200)\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Coincide con el enlace generado\", () => pm.expect(body.publicUrl).to.eql(pm.collectionVariables.get(\"publicUrl\")));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Validaciones (sin efectos)",
+      "description": "Casos que la API debe rechazar. Ninguno crea trabajos, informes ni enlaces.",
+      "item": [
+        {
+          "name": "3.1 Publicar con makePublic (no admitido) → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publications"
+              ]
+            },
+            "description": "`makePublic` no se admite: publicar y generar el enlace son operaciones separadas. Esperado: **400** `InvalidRequest` con la indicación de usar `/api/v1/public-links`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file\": {\n    \"filePath\": \"{{filePath}}\"\n  },\n  \"makePublic\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Rechazada (400)\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Código InvalidRequest\", () => pm.expect(body.error.code).to.eql(\"InvalidRequest\"));",
+                  "pm.test(\"Indica usar /api/v1/public-links\", () => pm.expect(body.error.message).to.include(\"/api/v1/public-links\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 Enlace de un archivo inexistente → 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public-links",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public-links"
+              ]
+            },
+            "description": "Archivo que no existe en la biblioteca. Esperado: **404** `SourceNotFound`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file\": {\n    \"filePath\": \"Finanzas/Archivo que no existe.pbix\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"No encontrado (404)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Código SourceNotFound\", () => pm.expect(pm.response.json().error.code).to.eql(\"SourceNotFound\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 Solicitud sin archivo → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publications"
+              ]
+            },
+            "description": "Falta `listItemId`, `driveItemId` o `filePath`. Esperado: **400** `InvalidRequest`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Rechazada (400)\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código InvalidRequest\", () => pm.expect(pm.response.json().error.code).to.eql(\"InvalidRequest\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4 Trabajo inexistente → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publications/trabajo-inexistente",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publications",
+                "trabajo-inexistente"
+              ]
+            },
+            "description": "Esperado: **404** `JobNotFound`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"No encontrado (404)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Código JobNotFound\", () => pm.expect(pm.response.json().error.code).to.eql(\"JobNotFound\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

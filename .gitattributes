@@ -1,0 +1,8 @@
+* text=auto
+*.ps1 text eol=crlf
+*.json text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.png binary
+*.xlsx binary
+*.woff2 binary

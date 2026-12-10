@@ -1,0 +1,26 @@
+PbixWebPublisher
+Copyright 2026 Fabrizio Chipana Mariano (fcm-projects)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product bundles the following third-party components, each under its own
+license, unmodified, in src/pbixpublisher/api/docs_assets:
+
+- ReDoc 2.5.4 (MIT License)
+  https://github.com/Redocly/redoc
+  vendor/redoc/LICENSE
+
+- Swagger UI (swagger-ui-dist) 5.36.0 (Apache License 2.0)
+  https://github.com/swagger-api/swagger-ui
+  vendor/swagger-ui/LICENSE and vendor/swagger-ui/NOTICE
+
+- Montserrat typeface (SIL Open Font License 1.1)
+  https://github.com/JulietaUla/Montserrat
+  fonts/Montserrat-OFL.txt
+
+The PbixWebPublisher name and logo (brand/) identify this project. The license
+does not grant permission to use them to endorse or promote derived products.
+
+Power BI, SharePoint, Power Automate, Power Apps, Microsoft Entra ID and Fabric
+are trademarks of Microsoft Corporation. This project is not affiliated with or
+endorsed by Microsoft.

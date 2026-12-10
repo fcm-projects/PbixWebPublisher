@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es" class="no-smooth-scroll">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Referencia de la API PbixWebPublisher</title>
+<link rel="icon" type="image/svg+xml" href="/docs/assets/img/pwp-icon-dark.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/docs/assets/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/docs/assets/img/apple-touch-icon.png">
+<link rel="preload" href="/docs/assets/fonts/Montserrat-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/docs/assets/portal.css">
+
+</head>
+<body class="page-ref">
+<a class="skip" href="#contenido">Ir al contenido</a>
+<header class="bar">
+  <a class="brand" href="/docs"><img src="/docs/assets/img/pwp-mark-inverse.svg" alt=""><span><span class="brand-name">PbixWebPublisher</span><span class="brand-sub">Documentación de la API</span></span></a>
+  <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Menú</button>
+  <nav class="nav" id="nav" aria-label="Secciones">
+    <a href="/docs">Inicio</a>
+    <a href="/docs#empezar">Primeros pasos</a>
+    <a href="/docs/referencia" aria-current="page">Referencia</a>
+    <a href="/docs/consola">Consola de pruebas</a>
+    <a href="/docs#arquitectura">Arquitectura</a>
+    <a href="/docs#stack">Stack técnico</a>
+    <a href="/docs#errores">Errores</a>
+  </nav>
+  <div class="status" data-state="unknown" role="status" aria-live="polite"><span class="dot"></span><span class="status-text">Consultando el servicio…</span></div>
+</header>
+<main id="contenido">
+  <div class="page-intro">
+    <div class="wrap">
+      <div>
+        <h1>Referencia de la API</h1>
+        <p>Cada operación con sus parámetros, cuerpos, respuestas y ejemplos. Se genera desde el código del servicio, así que siempre corresponde a la versión instalada.</p>
+      </div>
+      <a class="btn secondary" href="/docs/consola">Probar en la consola</a>
+    </div>
+  </div>
+  <div class="notice">
+    <div class="wrap">
+      <details class="reading-guide">
+        <summary>Cómo leer esta página</summary>
+        <div>
+          <ul class="howto">
+            <li><strong>Esquema del cuerpo de la solicitud</strong>: los datos que envías; <strong>obligatorio</strong> marca los que no pueden faltar.</li>
+            <li><strong>Respuestas</strong>: lo que devuelve la API según el código (200, 202, 404…). Haz clic en cada código para ver sus campos.</li>
+            <li><strong>Ejemplos de solicitud y de respuesta</strong> (panel oscuro de la derecha): listos para copiar.</li>
+            <li><strong>Autorización: basicAuth</strong>: la operación pide usuario y contraseña.</li>
+            <li>Los tipos de dato siguen el estándar OpenAPI: <strong>string</strong> es texto, <strong>integer</strong> número entero, <strong>boolean</strong> verdadero o falso y <strong>null</strong> vacío. <strong>string o null</strong> indica que el campo puede llegar vacío según el estado del trabajo.</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </div>
+  <div id="redoc"></div>
+</main>
+<script src="/docs/assets/vendor/redoc/redoc.standalone.js"></script>
+<script src="/docs/assets/portal.js"></script>
+<script src="/docs/assets/i18n.js"></script>
+<script>
+  PortalI18n.watch(document.getElementById("redoc"), PortalI18n.redoc);
+  Redoc.init("/openapi.json", {
+    scrollYOffset: 64,
+    hideHostname: true,
+    pathInMiddlePanel: true,
+    requiredPropsFirst: true,
+    expandResponses: "200,202",
+    jsonSampleExpandLevel: 3,
+    showObjectSchemaExamples: true,
+    hideDownloadButton: false,
+    theme: {
+      spacing: { sectionVertical: 28 },
+      colors: {
+        primary: { main: "#0b0f1a" },
+        success: { main: "#1e8a5a" },
+        warning: { main: "#7a5600" },
+        error: { main: "#b42318" },
+        text: { primary: "#1b2130", secondary: "#4e5668" },
+        border: { dark: "#dde1e8", light: "#eef0f4" },
+        http: { get: "#33507f", post: "#7a5600", delete: "#b42318" }
+      },
+      typography: {
+        fontSize: "15px",
+        lineHeight: "1.6",
+        fontFamily: '"Segoe UI Variable Text", "Segoe UI", system-ui, Arial, sans-serif',
+        headings: { fontFamily: '"Montserrat", "Segoe UI", system-ui, Arial, sans-serif', fontWeight: "700" },
+        code: { fontFamily: '"Cascadia Mono", Consolas, monospace', fontSize: "13px", color: "#0b0f1a", backgroundColor: "#eef0f4" },
+        links: { color: "#33507f", visited: "#33507f", hover: "#0b0f1a" }
+      },
+      sidebar: { backgroundColor: "#f3f4f7", textColor: "#1b2130", activeTextColor: "#0b0f1a", width: "270px" },
+      rightPanel: { backgroundColor: "#151b2b", textColor: "#e7eaf0", width: "42%" },
+      codeBlock: { backgroundColor: "#0b0f1a" }
+    }
+  }, document.getElementById("redoc"));
+</script>
+</body>
+</html>

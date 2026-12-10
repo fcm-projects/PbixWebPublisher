@@ -1,0 +1,35 @@
+# PbixWebPublisher 1.0.0 — dependencias con versiones exactas.
+# Validadas con Python 3.14 y 3.13 (suite completa de pruebas aprobada).
+# Instalar con: .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+# Para cambiar una versión, probar primero en la PC de pruebas y actualizar este archivo.
+
+# Dependencias directas
+fastapi==0.165.2
+uvicorn==0.56.0
+msal==1.39.0
+pyjwt==2.15.1
+cryptography==50.0.2
+requests==2.34.2
+requests-toolbelt==1.0.0
+opentelemetry-api==1.46.1   # la 1.46.0 es incompatible con la telemetría de FastAPI 0.165
+httpx2==2.18.1               # solo para pruebas (TestClient de Starlette)
+
+# Dependencias indirectas (fijadas para reproducir exactamente el entorno validado)
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+h11==0.16.0
+httpcore2==2.18.1
+idna==3.21
+pycparser==3.12
+pydantic==2.14.4
+pydantic-core==2.50.5
+starlette==1.10.0
+truststore==0.10.5
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+urllib3==2.8.0

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consola de pruebas de la API PbixWebPublisher</title>
+<link rel="icon" type="image/svg+xml" href="/docs/assets/img/pwp-icon-dark.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/docs/assets/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/docs/assets/img/apple-touch-icon.png">
+<link rel="preload" href="/docs/assets/fonts/Montserrat-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/docs/assets/portal.css">
+<link rel="stylesheet" href="/docs/assets/vendor/swagger-ui/swagger-ui.css">
+<link rel="stylesheet" href="/docs/assets/swagger-theme.css">
+</head>
+<body class="page-console">
+<a class="skip" href="#contenido">Ir al contenido</a>
+<header class="bar">
+  <a class="brand" href="/docs"><img src="/docs/assets/img/pwp-mark-inverse.svg" alt=""><span><span class="brand-name">PbixWebPublisher</span><span class="brand-sub">Documentación de la API</span></span></a>
+  <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Menú</button>
+  <nav class="nav" id="nav" aria-label="Secciones">
+    <a href="/docs">Inicio</a>
+    <a href="/docs#empezar">Primeros pasos</a>
+    <a href="/docs/referencia">Referencia</a>
+    <a href="/docs/consola" aria-current="page">Consola de pruebas</a>
+    <a href="/docs#arquitectura">Arquitectura</a>
+    <a href="/docs#stack">Stack técnico</a>
+    <a href="/docs#errores">Errores</a>
+  </nav>
+  <div class="status" data-state="unknown" role="status" aria-live="polite"><span class="dot"></span><span class="status-text">Consultando el servicio…</span></div>
+</header>
+<main id="contenido">
+  <div class="page-intro">
+    <div class="wrap">
+      <div>
+        <h1>Consola de pruebas</h1>
+        <p>Ejecuta las operaciones desde el navegador y mira la respuesta real del servicio.</p>
+      </div>
+      <a class="btn secondary" href="/docs/referencia">Ver la referencia</a>
+    </div>
+  </div>
+  <div class="notice" role="note">
+    <div class="wrap">
+      <p><strong>Las llamadas son reales.</strong> Publicar reemplaza el informe en Power BI y generar un enlace lo deja visible en internet. Usa archivos de prueba.</p>
+      <ol class="howto">
+        <li>Pulsa <strong>Autorizar</strong>, escribe usuario y contraseña del conector y confirma con <strong>Autorizar</strong>. La contraseña se olvida al cerrar o recargar la página.</li>
+        <li>Abre una operación y pulsa <strong>Probar</strong>.</li>
+        <li>Completa los datos y pulsa <strong>Ejecutar</strong>. Debajo verás el código de respuesta y el cuerpo devuelto.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="wrap swagger-wrap"><div id="swagger"></div></div>
+</main>
+<script src="/docs/assets/vendor/swagger-ui/swagger-ui-bundle.js"></script>
+<script src="/docs/assets/portal.js"></script>
+<script src="/docs/assets/i18n.js"></script>
+<script>
+  window.ui = SwaggerUIBundle({
+    url: "/openapi.json",
+    dom_id: "#swagger",
+    layout: "BaseLayout",
+    validatorUrl: null,
+    deepLinking: true,
+    docExpansion: "list",
+    defaultModelsExpandDepth: 0,
+    defaultModelExpandDepth: 2,
+    displayRequestDuration: true,
+    persistAuthorization: false,
+    tryItOutEnabled: false,
+    filter: false,
+    syntaxHighlight: { activated: true, theme: "agate" },
+    onComplete: function () { PortalI18n.watch(document.getElementById("swagger"), PortalI18n.swagger); }
+  });
+</script>
+</body>
+</html>

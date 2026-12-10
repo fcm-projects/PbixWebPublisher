@@ -1,0 +1,3 @@
+redoc 2.5.4 (MIT) — https://github.com/Redocly/redoc
+swagger-ui-dist 5.36.0 (Apache-2.0) — https://github.com/swagger-api/swagger-ui
+Archivos copiados sin cambios desde npm; se sirven localmente (sin CDN).

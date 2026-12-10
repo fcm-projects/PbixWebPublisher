@@ -1,0 +1,92 @@
+/* Ajustes de Swagger UI para que coincida con el portal (marca PbixWebPublisher). */
+.swagger-wrap { padding-top: 8px; padding-bottom: 48px; }
+.swagger-ui, .swagger-ui .info .title, .swagger-ui .opblock-tag, .swagger-ui .opblock .opblock-summary-description,
+.swagger-ui table thead tr th, .swagger-ui .parameter__name, .swagger-ui .response-col_status, .swagger-ui label,
+.swagger-ui .btn, .swagger-ui select, .swagger-ui input { font-family: var(--font); color: var(--ink); }
+.swagger-ui .info { margin: 28px 0 16px; }
+.swagger-ui .info .title { font-family: var(--font-display); color: var(--ink-900); }
+.swagger-ui .info .description p, .swagger-ui .info .description li { font-size: 15px; max-width: 75ch; }
+.swagger-ui .scheme-container { background: var(--surface); box-shadow: none; border: 1px solid var(--line); border-radius: var(--radius-m); padding: 16px 20px; margin: 0 0 20px; }
+.swagger-ui .btn.authorize { color: var(--ink-900); border-color: var(--ink-900); background: var(--amber); font-weight: 650; }
+.swagger-ui .btn.authorize svg { fill: var(--ink-900); color: var(--ink-900); }
+.swagger-ui .authorization__btn svg { fill: var(--ink-500); color: var(--ink-500); }
+.swagger-ui .btn.execute { background: var(--amber); border-color: var(--amber); color: var(--ink-900); }
+.swagger-ui .btn.try-out__btn { border-color: var(--ink-900); color: var(--ink-900); }
+.swagger-ui .opblock-tag { font-family: var(--font-display); color: var(--ink-900); border-bottom-color: var(--line); }
+.swagger-ui .opblock { border-radius: var(--radius-s); box-shadow: none; }
+.swagger-ui .opblock.opblock-get { background: #eef2f8; border-color: var(--blue); }
+.swagger-ui .opblock.opblock-get .opblock-summary-method { background: var(--blue); }
+.swagger-ui .opblock.opblock-get .opblock-summary { border-color: var(--blue); }
+.swagger-ui .opblock.opblock-post { background: var(--amber-soft); border-color: #d99f00; }
+.swagger-ui .opblock.opblock-post .opblock-summary-method { background: var(--amber); color: var(--ink-900); }
+.swagger-ui .opblock.opblock-post .opblock-summary { border-color: #d99f00; }
+.swagger-ui .opblock .opblock-summary-path { font-family: var(--mono); color: var(--ink-900); }
+.swagger-ui .opblock-summary-control:focus { outline: 3px solid var(--amber); }
+.swagger-ui .model-box, .swagger-ui section.models { border-radius: var(--radius-m); border-color: var(--line); }
+.swagger-ui .highlight-code, .swagger-ui .microlight { font-family: var(--mono) !important; }
+.swagger-ui .dialog-ux .modal-ux { border-radius: var(--radius-m); border-color: var(--line); }
+.swagger-ui .dialog-ux .modal-ux-header h3 { font-family: var(--font-display); color: var(--ink-900); }
+.swagger-ui .response-col_status { font-family: var(--mono); font-weight: 700; }
+.swagger-ui .markdown code, .swagger-ui .renderedMarkdown code { background: #eef0f4; color: var(--ink-900); }
+/* La introducción ya está en el portal y en la referencia: aquí se va directo a las operaciones. */
+.swagger-ui .information-container { display: none; }
+.swagger-ui .scheme-container { margin-top: 24px; }
+
+/* Todas las pantallas: el margen lateral lo da .wrap; la API no declara "links", así que esa columna sobra. */
+.swagger-ui .wrapper { padding: 0; }
+/* Swagger UI usa <section>; el estilo de sección del portal (relleno y línea superior) no aplica dentro de la consola. */
+.swagger-ui section { padding: 0; border-top: 0; }
+/* Los estilos generales del portal para <p> y <code> tampoco aplican dentro de los visores de Swagger. */
+.swagger-ui .renderedMarkdown p, .swagger-ui .markdown p { margin-left: 0; margin-right: 0; max-width: 75ch; }
+.swagger-ui pre code, .swagger-ui .microlight code { background: none; padding: 0; border-radius: 0; color: inherit; font-size: inherit; }
+.swagger-ui .response-col_links { display: none; }
+.swagger-ui .dialog-ux .modal-ux { width: calc(100vw - 24px); max-width: 650px; min-width: 0; }
+.swagger-ui .auth-container .wrapper section { width: 100%; max-width: 360px; }
+.swagger-ui .auth-container input[type="text"], .swagger-ui .auth-container input[type="password"] { width: 100%; min-width: 0; }
+
+/* Tablet y celular: encabezados que no se aprietan, operaciones en dos líneas y bloques más compactos. */
+@media (max-width: 760px) {
+  .swagger-wrap { padding-left: 12px; padding-right: 12px; }
+  .swagger-ui .scheme-container { margin-top: 16px; padding: 12px; }
+  .swagger-ui .scheme-container .schemes, .swagger-ui .scheme-container .auth-wrapper { width: 100%; }
+  .swagger-ui .btn.authorize { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px; margin: 0; }
+  .swagger-ui .btn.authorize span { padding: 0; float: none; }
+  .swagger-ui .opblock-tag { flex-wrap: wrap; padding: 14px 4px 8px; margin: 0 0 6px; font-size: 1.3rem; }
+  .swagger-ui .opblock-tag > a { flex: 1 1 auto; }
+  .swagger-ui .opblock-tag small { order: 3; flex: 1 0 100%; padding: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
+  .swagger-ui .opblock-tag .expand-operation { order: 2; }
+  .swagger-ui .opblock { margin: 0 0 10px; }
+  .swagger-ui .opblock .opblock-summary { padding: 6px 8px; align-items: flex-start; }
+  .swagger-ui .opblock .opblock-summary-control { align-items: flex-start; min-width: 0; }
+  .swagger-ui .opblock .opblock-summary-path-description-wrapper { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-left: 10px; }
+  .swagger-ui .opblock .opblock-summary-method { min-width: 56px; padding: 5px 0; font-size: 12px; }
+  .swagger-ui .opblock .opblock-summary-path,
+  .swagger-ui .opblock .opblock-summary-path__deprecated { flex: none; max-width: 100%; padding: 0; font-size: 13px; word-break: break-all; }
+  .swagger-ui .opblock .opblock-summary-description { flex: none; padding: 0; font-size: 13px; color: var(--muted); }
+  .swagger-ui .opblock .authorization__btn { padding: 4px 0 0 6px; }
+  .swagger-ui .opblock-description-wrapper, .swagger-ui .opblock-external-docs-wrapper,
+  .swagger-ui .opblock .opblock-section-header, .swagger-ui .execute-wrapper,
+  .swagger-ui .responses-inner, .swagger-ui .parameters-container .parameters,
+  .swagger-ui .opblock-body .request-body, .swagger-ui .table-container { padding-left: 12px; padding-right: 12px; }
+  .swagger-ui .opblock .opblock-section-header { flex-wrap: wrap; gap: 8px; min-height: 0; }
+  .swagger-ui .opblock .opblock-section-header > label { margin: 0; }
+  .swagger-ui .opblock-body select { min-width: 0; max-width: 100%; }
+  .swagger-ui textarea.body-param__text { min-height: 170px; font-size: 13px; }
+  .swagger-ui .parameters-col_name { width: 34%; }
+  .swagger-ui .parameters-col_description input[type="text"] { width: 100%; max-width: none; }
+  .swagger-ui .responses-table td.response-col_status { width: 48px; padding-right: 8px; }
+  .swagger-ui .highlight-code, .swagger-ui .microlight { max-width: 100%; overflow-x: auto; font-size: 12px; }
+  .swagger-ui .highlight-code > .microlight { white-space: pre; word-break: normal; }
+  .swagger-ui .dialog-ux .modal-ux { top: 72px; transform: translateX(-50%); max-height: calc(100vh - 96px); overflow-y: auto; }
+  .swagger-ui .dialog-ux .modal-ux-content { padding: 14px 16px; }
+  .swagger-ui .dialog-ux .modal-ux-header { padding: 12px 16px; }
+  .swagger-ui .auth-container { padding: 0; margin: 0 0 12px; }
+  .swagger-ui .auth-container h4 { margin: 0 0 6px; }
+  .swagger-ui .auth-container .wrapper { margin: 0 0 10px; }
+  .swagger-ui .auth-btn-wrapper { display: flex; gap: 8px; padding: 8px 0 0; }
+  .swagger-ui .auth-btn-wrapper .btn { flex: 1; margin: 0; }
+}
+
+/* Textos que Swagger UI escribe desde su CSS (el resto se traduce en i18n.js). */
+.swagger-ui .parameter__name.required:after { content: "obligatorio"; }
+.swagger-ui .loading-container .loading:after { content: "cargando"; }

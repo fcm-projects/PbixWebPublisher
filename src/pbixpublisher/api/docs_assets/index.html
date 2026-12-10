@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentación de la API PbixWebPublisher</title>
+<link rel="icon" type="image/svg+xml" href="/docs/assets/img/pwp-icon-dark.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/docs/assets/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/docs/assets/img/apple-touch-icon.png">
+<link rel="preload" href="/docs/assets/fonts/Montserrat-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/docs/assets/portal.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Ir al contenido</a>
+<header class="bar">
+  <a class="brand" href="/docs"><img src="/docs/assets/img/pwp-mark-inverse.svg" alt=""><span><span class="brand-name">PbixWebPublisher</span><span class="brand-sub">Documentación de la API</span></span></a>
+  <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Menú</button>
+  <nav class="nav" id="nav" aria-label="Secciones">
+    <a href="/docs" aria-current="page">Inicio</a>
+    <a href="/docs#empezar">Primeros pasos</a>
+    <a href="/docs/referencia">Referencia</a>
+    <a href="/docs/consola">Consola de pruebas</a>
+    <a href="/docs#arquitectura">Arquitectura</a>
+    <a href="/docs#stack">Stack técnico</a>
+    <a href="/docs#errores">Errores</a>
+  </nav>
+  <div class="status" data-state="unknown" role="status" aria-live="polite"><span class="dot"></span><span class="status-text">Consultando el servicio…</span></div>
+</header>
+
+<main id="contenido">
+  <section class="hero">
+    <div class="wrap">
+      <h1>Publica tus informes .pbix en Power BI con una sola llamada</h1>
+      <p class="lead">Indica qué archivo .pbix de <span data-site="la biblioteca «{libraryName}»">la biblioteca de SharePoint</span> quieres publicar. La API lo lleva al área de trabajo central de Power BI y, cuando lo pidas, genera su enlace público.</p>
+
+      <div class="route" id="route">
+        <p class="route-title">Recorrido de un informe y estado actual de cada paso</p>
+        <ol class="stations">
+          <li class="station">
+            <div class="node" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/></svg></div>
+            <span class="station-name">SharePoint</span>
+            <span class="station-detail" data-site="Biblioteca «{libraryName}», una carpeta por área">Biblioteca de informes, una carpeta por área</span>
+            <span class="chip" data-state="unknown" data-session="principal">Sin datos</span>
+          </li>
+          <li class="station is-api">
+            <div class="node"><img src="/docs/assets/img/pwp-mark-inverse.svg" alt=""></div>
+            <span class="station-name">PbixWebPublisher</span>
+            <span class="station-detail">Esta API, en el servidor local</span>
+            <span class="chip" data-state="unknown" data-service>Sin datos</span>
+          </li>
+          <li class="station">
+            <div class="node" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 20V12"/><path d="M12 20V6"/><path d="M18 20v-9"/><path d="M3 20h18"/></svg></div>
+            <span class="station-name">Power BI</span>
+            <span class="station-detail">Área de trabajo central, con las mismas carpetas</span>
+            <span class="chip" data-state="unknown" data-session="principal">Sin datos</span>
+          </li>
+          <li class="station">
+            <div class="node" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg></div>
+            <span class="station-name">Web pública</span>
+            <span class="station-detail">Enlace «Publicar en la web», solo si se solicita</span>
+            <span class="chip" data-state="unknown" data-session="portal">Sin datos</span>
+          </li>
+        </ol>
+        <div class="track" aria-hidden="true"><span class="fill"></span><span class="packet"></span></div>
+        <p class="route-note" id="route-note">El estado se lee en vivo del propio servicio al abrir esta página.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="empezar">
+    <div class="wrap">
+      <h2>Primeros pasos</h2>
+      <p class="section-intro">Tres pasos, en este orden. Si es tu primera vez, hazlos todos: en pocos minutos tendrás una publicación de prueba.</p>
+      <ol class="steps">
+        <li class="step">
+          <div>
+            <h3>Pide acceso a TI</h3>
+            <p>La API solo responde a equipos autorizados y pide usuario y contraseña. Solicita al responsable de PbixWebPublisher que agregue la IP de tu equipo y te comparta la credencial del conector desde la ficha de credenciales.</p>
+            <p>Desde la VPN usa siempre el nombre completo del servidor, con su dominio: el mismo que ves ahora en la barra de direcciones de esta página. El nombre corto no funciona fuera de la oficina.</p>
+          </div>
+        </li>
+        <li class="step">
+          <div>
+            <h3>Comprueba que el servicio responde</h3>
+            <p>La consulta de estado no pide contraseña, así que sirve para confirmar que tu equipo llega al servidor. Si ves esta página, ya tienes acceso de red.</p>
+            <div class="btn-row"><button class="btn" type="button" id="probe">Consultar el estado ahora</button></div>
+            <div class="output" id="probe-output" hidden>
+              <p class="result-line" id="probe-line"></p>
+              <div class="code"><button class="copy" type="button">Copiar</button><pre id="probe-json"></pre></div>
+            </div>
+          </div>
+        </li>
+        <li class="step">
+          <div>
+            <h3>Publica tu primer informe</h3>
+            <p>Usa un archivo de prueba que ya esté en su carpeta de área. Elige la herramienta con la que vas a trabajar:</p>
+            <div class="tabs" data-tabs>
+              <div class="tablist" role="tablist" aria-label="Herramienta">
+                <button role="tab" type="button" aria-selected="true" aria-controls="tab-pa" id="t-pa">Power Automate</button>
+                <button role="tab" type="button" aria-selected="false" aria-controls="tab-ps" id="t-ps" tabindex="-1">PowerShell</button>
+                <button role="tab" type="button" aria-selected="false" aria-controls="tab-pm" id="t-pm" tabindex="-1">Postman</button>
+              </div>
+              <div class="tabpanel" role="tabpanel" id="tab-pa" aria-labelledby="t-pa">
+                <ol>
+                  <li>En tu flujo, agrega una acción y busca el conector <strong>PbixWebPublisher</strong>.</li>
+                  <li>Elige <strong>Publicar un .pbix de SharePoint</strong>. La primera vez te pedirá crear la conexión: usuario, contraseña y la puerta de enlace de datos local que te indique TI.</li>
+                  <li>En <strong>Ruta en la biblioteca</strong> escribe, por ejemplo, <code>Finanzas/Informe de prueba.pbix</code>. Si el flujo nace de un desencadenador de SharePoint, usa mejor <strong>ID del elemento</strong>.</li>
+                  <li>Guarda y prueba. La acción espera sola hasta que la publicación termine y devuelve el <strong>Estado</strong> (Succeeded o Failed) y los datos del informe.</li>
+                </ol>
+              </div>
+              <div class="tabpanel" role="tabpanel" id="tab-ps" aria-labelledby="t-ps" hidden>
+                <div class="code"><button class="copy" type="button">Copiar</button><pre data-copy-origin>$base = "&lt;dirección de esta página&gt;/api/v1"
+$cred = Get-Credential -UserName "conector-powerautomate" -Message "Contraseña del conector"
+$pair = "{0}:{1}" -f $cred.UserName, $cred.GetNetworkCredential().Password
+$headers = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pair)) }
+
+$body = @{ file = @{ filePath = "Finanzas/Informe de prueba.pbix" } } | ConvertTo-Json
+$job = Invoke-RestMethod "$base/publications" -Method Post -Headers $headers -Body $body -ContentType "application/json; charset=utf-8"
+
+do { Start-Sleep 30; $job = Invoke-RestMethod "$base/publications/$($job.jobId)" -Headers $headers } until ($job.isFinal)
+$job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}}, @{n="error"; e={$_.error.message}}</pre></div>
+                <p class="code-note">Al copiar, <code>&lt;dirección de esta página&gt;</code> se reemplaza por la dirección con la que abriste este portal.</p>
+              </div>
+              <div class="tabpanel" role="tabpanel" id="tab-pm" aria-labelledby="t-pm" hidden>
+                <ol>
+                  <li>Importa la colección <strong>PbixWebPublisher – API v1.0</strong> (carpeta <code>postman</code> del paquete).</li>
+                  <li>En la pestaña <strong>Variables</strong> de la colección escribe la contraseña en <code>basicPassword</code>, columna <em>Current value</em>, para que no se guarde en la nube.</li>
+                  <li>Cambia <code>filePath</code> por tu archivo de prueba y ejecuta en orden 0.1, 1.1 y 1.2. Repite 1.2 hasta que responda 200.</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="ciclo">
+    <div class="wrap">
+      <h2>Qué pasa cuando solicitas una publicación</h2>
+      <p class="section-intro">Publicar puede tardar desde segundos hasta varios minutos según el tamaño del archivo. Por eso la API no te hace esperar con la conexión abierta: te entrega un número de seguimiento.</p>
+      <div class="timeline">
+        <div class="phase">
+          <span class="http">202 Accepted</span>
+          <h3>Solicitas</h3>
+          <p>La API revisa que el archivo exista y cumpla las reglas, crea el trabajo y responde al instante con su <code>jobId</code> y la dirección donde consultar el avance.</p>
+        </div>
+        <div class="phase">
+          <span class="http">202 Accepted</span>
+          <h3>Esperas</h3>
+          <p>Mientras el informe se descarga de SharePoint y se importa en Power BI, la consulta sigue respondiendo 202 e indica cuántos segundos esperar antes de volver a preguntar (30, o 60 si el archivo pasa de 1 GB).</p>
+        </div>
+        <div class="phase">
+          <span class="http">200 OK</span>
+          <h3>Recibes el resultado</h3>
+          <p>Con <code>Succeeded</code> llegan el ID y la dirección del informe en Power BI. Con <code>Failed</code> llega un código de error que explica qué corregir.</p>
+        </div>
+      </div>
+      <div class="callout">
+        <p>Power Automate hace las esperas por ti: la acción del conector termina cuando el trabajo termina. Si envías dos veces el mismo archivo mientras el primero sigue en proceso, la API devuelve el mismo trabajo en lugar de crear otro.</p>
+      </div>
+      <div class="callout warn">
+        <p><strong>El enlace público es un paso aparte y deliberado.</strong> Publicar deja el informe en el área de trabajo, visible solo para quien tiene acceso en Power BI. Generar el enlace lo hace visible para cualquiera que tenga la dirección, sin iniciar sesión.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="arquitectura" class="arch">
+    <div class="wrap">
+      <h2>Cómo está construido</h2>
+      <p class="section-intro">El recorrido de una publicación, desde el flujo que la pide hasta el enlace público. Pasa el cursor o selecciona cada pieza para ver qué hace, con qué está hecha, dónde corre y qué revisar si falla.</p>
+
+      <div class="arch-board">
+        <div class="arch-map" id="arch-map">
+          <svg class="arch-wires" aria-hidden="true" focusable="false"></svg>
+
+          <div class="arch-zone" role="group" aria-labelledby="zone-cloud">
+            <p class="zone-name" id="zone-cloud">Power Platform <span>nube de Microsoft</span></p>
+            <div class="arch-node" data-step="1">
+              <button type="button" class="node-btn"><span class="num">1</span><span class="n-title">Flujo de Power Automate</span><span class="n-sub">Pide publicar un informe</span></button>
+              <div class="node-detail" hidden>
+                <p>Un flujo de Power Automate, o una app de Power Apps, indica qué archivo .pbix de SharePoint hay que publicar. Es el punto de partida y el que recibe el resultado final.</p>
+                <dl>
+                  <div><dt>Tecnología</dt><dd>Power Automate, acción del conector personalizado</dd></div>
+                  <div><dt>Dónde corre</dt><dd>Nube de Microsoft</dd></div>
+                  <div><dt>Configuración</dt><dd>Una conexión al conector con el usuario y la contraseña de la API</dd></div>
+                  <div><dt>Si falla</dt><dd>Abre el historial de ejecuciones del flujo: el error de la acción trae el código de la API.</dd></div>
+                </dl>
+              </div>
+            </div>
+            <div class="arch-node" data-step="2">
+              <button type="button" class="node-btn"><span class="num">2</span><span class="n-title">Conector personalizado</span><span class="n-sub">Traduce la acción a HTTP</span></button>
+              <div class="node-detail" hidden>
+                <p>Convierte la acción del flujo en una llamada a la API y hace las esperas por ti: sigue la dirección <code>Location</code> y respeta <code>Retry-After</code>, por eso la acción termina cuando la publicación termina.</p>
+                <dl>
+                  <div><dt>Tecnología</dt><dd>Definición OpenAPI 2.0 con autenticación básica</dd></div>
+                  <div><dt>Dónde corre</dt><dd>Power Platform, conectado mediante la puerta de enlace de datos local</dd></div>
+                  <div><dt>Configuración</dt><dd>El host es el mismo de <code>api.publicBaseUrl</code>, sin <code>http://</code></dd></div>
+                  <div><dt>Si falla</dt><dd>Si la acción no llega a la API, revisa que la puerta de enlace esté en línea.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </div>
+
+          <div class="arch-zone is-onprem" role="group" aria-labelledby="zone-onprem">
+            <p class="zone-name" id="zone-onprem">Red interna <span>de la organización</span></p>
+            <div class="arch-node" data-step="3">
+              <button type="button" class="node-btn"><span class="num">3</span><span class="n-title">Puerta de enlace de datos local</span><span class="n-sub">Entra a la red sin abrir puertos</span></button>
+              <div class="node-detail" hidden>
+                <p>Lleva la llamada desde la nube hasta la red interna. El servicio instalado en la red es el que se conecta hacia Azure y recoge las solicitudes, así que no se abre ningún puerto de entrada desde internet.</p>
+                <dl>
+                  <div><dt>Tecnología</dt><dd>On-premises data gateway de Microsoft en modo estándar (servicio <code>PBIEgwService</code>)</dd></div>
+                  <div><dt>Dónde corre</dt><dd>En la red interna, en un equipo que llegue al servidor de la API</dd></div>
+                  <div><dt>Configuración</dt><dd>Se registra en Power Platform y se elige al crear la conexión del conector</dd></div>
+                  <div><dt>Si falla</dt><dd>Si <code>/health</code> responde en el servidor pero no desde el flujo, revisa que la puerta de enlace esté en línea.</dd></div>
+                </dl>
+              </div>
+            </div>
+            <div class="arch-server" role="group" aria-labelledby="server-name">
+              <p class="server-name" id="server-name">Servidor de la API</p>
+              <div class="arch-node" data-step="4">
+                <button type="button" class="node-btn is-core"><img src="/docs/assets/img/pwp-mark-inverse.svg" alt="" class="n-mark"><span class="num">4</span><span class="n-title">API PbixWebPublisher</span><span class="n-sub">Valida y crea el trabajo</span></button>
+                <div class="node-detail" hidden>
+                  <p>Comprueba la IP de origen y el usuario, revisa que el archivo cumpla las reglas y crea el trabajo. Responde al instante con <code>202 Accepted</code> y el <code>jobId</code>, sin dejar la conexión abierta.</p>
+                  <dl>
+                    <div><dt>Tecnología</dt><dd>Python 3.14, FastAPI 0.165, uvicorn 0.56 y Pydantic 2.14</dd></div>
+                    <div><dt>Dónde corre</dt><dd>Puerto 8443; la inicia el Programador de tareas y un monitor la vuelve a levantar si se detiene</dd></div>
+                    <div><dt>Configuración</dt><dd><code>api.allowedClientIps</code>, <code>api.publicBaseUrl</code>, <code>api.authentication</code>, <code>api.enableDocs</code></dd></div>
+                    <div><dt>Si falla</dt><dd><code>IpNotAllowed</code>, <code>Unauthorized</code>, <code>InvalidRequest</code>, <code>SourceNotFound</code> o <code>PolicyViolation</code>.</dd></div>
+                  </dl>
+                </div>
+              </div>
+              <div class="arch-node" data-step="5">
+                <button type="button" class="node-btn"><span class="num">5</span><span class="n-title">Cola de trabajos</span><span class="n-sub">Ordena y procesa en segundo plano</span></button>
+                <div class="node-detail" hidden>
+                  <p>Guarda cada trabajo con su estado. Un proceso en segundo plano los atiende en orden; si llega dos veces el mismo archivo mientras el primero sigue en curso, devuelve el mismo trabajo.</p>
+                  <dl>
+                    <div><dt>Tecnología</dt><dd>SQLite; hasta 3 cargas en paralelo y 1 a la vez para archivos de más de 1 GB</dd></div>
+                    <div><dt>Dónde corre</dt><dd>Carpeta <code>data</code> de la instalación; conserva el historial 90 días</dd></div>
+                    <div><dt>Configuración</dt><dd><code>jobs.databasePath</code>, <code>jobs.maxParallelUploads</code>, <code>jobs.retentionDays</code></dd></div>
+                    <div><dt>Si falla</dt><dd><code>JobNotFound</code> si el número no existe o ya se depuró.</dd></div>
+                  </dl>
+                </div>
+              </div>
+              <div class="arch-node" data-step="6">
+                <button type="button" class="node-btn"><span class="num">6</span><span class="n-title">Microsoft Entra ID</span><span class="n-sub">Identidad de la cuenta de servicio</span></button>
+                <div class="node-detail" hidden>
+                  <p>La API actúa en nombre de una cuenta de servicio mediante un registro de aplicación en Microsoft Entra ID (Azure). MSAL obtiene y renueva los tokens, así no se pide contraseña en cada publicación; un monitor comprueba que las sesiones sigan vigentes.</p>
+                  <dl>
+                    <div><dt>Tecnología</dt><dd>Registro de aplicación con permisos delegados de Power BI y de Microsoft Graph; MSAL 1.39 con caché de tokens local</dd></div>
+                    <div><dt>Dónde corre</dt><dd>Los tokens se guardan en la carpeta <code>.cache</code> de la instalación</dd></div>
+                    <div><dt>Configuración</dt><dd><code>auth.tenantId</code>, <code>auth.clientId</code>, <code>auth.delegatedUsername</code>, <code>auth.tokenCachePath</code></dd></div>
+                    <div><dt>Si falla</dt><dd><code>ServiceNotAuthenticated</code>: hay que volver a iniciar la sesión de la cuenta de servicio.</dd></div>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="arch-zone" role="group" aria-labelledby="zone-m365">
+            <p class="zone-name" id="zone-m365">Microsoft 365 y Power BI <span>nube de Microsoft</span></p>
+            <div class="arch-node" data-step="7">
+              <button type="button" class="node-btn"><span class="num">7</span><span class="n-title">SharePoint</span><span class="n-sub">De donde sale el .pbix</span></button>
+              <div class="node-detail" hidden>
+                <p>Descarga el archivo .pbix de la biblioteca de informes y, al terminar, deja registrado el resultado en el historial de publicaciones.</p>
+                <dl>
+                  <div><dt>Tecnología</dt><dd>Microsoft Graph</dd></div>
+                  <div><dt>Dónde corre</dt><dd data-site="Biblioteca «{libraryName}» del sitio configurado en sharepoint.siteUrl">El sitio y la biblioteca configurados en <code>sharepoint</code></dd></div>
+                  <div><dt>Configuración</dt><dd><code>sharepoint.siteUrl</code>, <code>sharepoint.libraryName</code></dd></div>
+                  <div><dt>Si falla</dt><dd><code>SourceNotFound</code> si el archivo no está; <code>ExternalService</code> si Microsoft no responde.</dd></div>
+                </dl>
+              </div>
+            </div>
+            <div class="arch-node" data-step="8">
+              <button type="button" class="node-btn"><span class="num">8</span><span class="n-title">Power BI</span><span class="n-sub">Importa el informe</span></button>
+              <div class="node-detail" hidden>
+                <p>Sube el archivo al área de trabajo y espera a que la importación termine. Si el informe ya existía lo reemplaza y lo ubica en su carpeta.</p>
+                <dl>
+                  <div><dt>Tecnología</dt><dd>API REST de Power BI (Imports) y carpetas de Fabric; los archivos grandes se suben por partes</dd></div>
+                  <div><dt>Dónde corre</dt><dd>Servicio Power BI, en el área de trabajo configurada</dd></div>
+                  <div><dt>Configuración</dt><dd><code>workspaceId</code>, <code>tuning.importTimeoutMinutes</code>, <code>tuning.largeFileThresholdMb</code></dd></div>
+                  <div><dt>Si falla</dt><dd><code>ImportFailed</code>, con el detalle que devuelve Power BI.</dd></div>
+                </dl>
+              </div>
+            </div>
+            <div class="arch-node" data-step="9">
+              <button type="button" class="node-btn"><span class="num">9</span><span class="n-title">Enlace público</span><span class="n-sub">Publicar en la web, a pedido</span></button>
+              <div class="node-detail" hidden>
+                <p>Es una llamada aparte y deliberada (<code>POST /public-links</code>): genera o reutiliza el enlace «Publicar en la web» del informe y lo guarda en una lista de SharePoint.</p>
+                <dl>
+                  <div><dt>Tecnología</dt><dd>Solicitudes del portal de Power BI descritas en la configuración; Microsoft no las documenta y pueden cambiar</dd></div>
+                  <div><dt>Dónde corre</dt><dd>Portal de Power BI; requiere que el administrador tenga habilitada la opción «Publicar en la web»</dd></div>
+                  <div><dt>Configuración</dt><dd><code>portalRecipe</code></dd></div>
+                  <div><dt>Si falla</dt><dd><code>EmbedCode</code> o <code>PublicLinksUnavailable</code>.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="arch-panel" aria-labelledby="arch-panel-title">
+          <div class="panel-controls">
+            <button type="button" class="ctl" data-arch="prev" aria-label="Paso anterior">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            </button>
+            <button type="button" class="ctl play" data-arch="play"><span class="play-label">Recorrer una publicación</span></button>
+            <button type="button" class="ctl" data-arch="next" aria-label="Paso siguiente">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            </button>
+          </div>
+          <div class="panel-body" aria-live="polite">
+            <p class="panel-step" id="arch-step">Paso 1 de 9</p>
+            <h3 id="arch-panel-title">Flujo de Power Automate</h3>
+            <div class="panel-content" id="arch-content"></div>
+          </div>
+        </aside>
+      </div>
+
+      <p class="arch-more">¿Buscas versiones, librerías y cómo está organizado el código? Está en <a href="#stack">Stack técnico</a>.</p>
+    </div>
+  </section>
+
+  <section id="operaciones">
+    <div class="wrap">
+      <h2>Lo que puedes hacer</h2>
+      <p class="section-intro">Las siete operaciones de la API. Todas piden usuario y contraseña, salvo la consulta de estado. El detalle de cada campo está en la referencia.</p>
+      <div class="ops">
+        <div class="op"><span class="method">GET</span><span class="path">/api/v1/health</span><span class="what">Ver si el servicio y sus sesiones están en orden<small>No pide contraseña</small></span><a class="more" href="/docs/referencia#operation/GetHealth">Ver detalle</a></div>
+        <div class="op"><span class="method post">POST</span><span class="path">/api/v1/publications</span><span class="what">Publicar un .pbix de SharePoint<small>Devuelve el trabajo y su número de seguimiento</small></span><a class="more" href="/docs/referencia#operation/SubmitPublication">Ver detalle</a></div>
+        <div class="op"><span class="method">GET</span><span class="path">/api/v1/publications/{jobId}/operation</span><span class="what">Esperar el resultado de una publicación<small>Power Automate la usa automáticamente</small></span><a class="more" href="/docs/referencia#operation/GetPublicationOperation">Ver detalle</a></div>
+        <div class="op"><span class="method">GET</span><span class="path">/api/v1/publications/{jobId}</span><span class="what">Consultar cómo va un trabajo<small>Responde al instante, en cualquier estado</small></span><a class="more" href="/docs/referencia#operation/GetPublication">Ver detalle</a></div>
+        <div class="op"><span class="method">GET</span><span class="path">/api/v1/publications</span><span class="what">Listar las publicaciones recientes<small>Se puede filtrar por estado</small></span><a class="more" href="/docs/referencia#operation/ListPublications">Ver detalle</a></div>
+        <div class="op"><span class="method post">POST</span><span class="path">/api/v1/public-links</span><span class="what">Generar el enlace público de un informe ya publicado<small>Si ya tenía uno, lo reutiliza</small></span><a class="more" href="/docs/referencia#operation/CreatePublicLink">Ver detalle</a></div>
+        <div class="op"><span class="method">GET</span><span class="path">/api/v1/public-links/{reportId}</span><span class="what">Consultar el enlace público de un informe<small>No crea nada</small></span><a class="more" href="/docs/referencia#operation/GetPublicLink">Ver detalle</a></div>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/docs/referencia">Abrir la referencia completa</a>
+        <a class="btn secondary" href="/docs/consola">Probar en la consola</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="errores">
+    <div class="wrap">
+      <h2>Cuando algo falla</h2>
+      <p class="section-intro">Cada error trae un código fijo en <code>error.code</code>. Busca aquí el que recibiste. En los flujos, decide según el código y no según el mensaje, que puede cambiar.</p>
+      <div class="search">
+        <label for="error-filter" class="sr">Buscar error</label>
+        <input id="error-filter" type="search" placeholder="Busca por código, número o palabra (p. ej. 404 o contraseña)" autocomplete="off">
+        <output id="error-count" for="error-filter"></output>
+      </div>
+      <table class="errors" id="error-table">
+        <thead><tr><th scope="col">Código</th><th scope="col">HTTP</th><th scope="col">Qué significa</th><th scope="col">Qué hacer</th></tr></thead>
+        <tbody>
+          <tr><td>Unauthorized</td><td><span class="http-code c4">401</span></td><td>Falta el usuario y contraseña o no son correctos.</td><td>Revisa la credencial de la conexión o de la variable de Postman.</td></tr>
+          <tr><td>IpNotAllowed</td><td><span class="http-code c4">403</span></td><td>Tu equipo no está en la lista de equipos autorizados.</td><td>Pide a TI que agregue tu IP. Con VPN, la IP puede cambiar.</td></tr>
+          <tr><td>InvalidRequest</td><td><span class="http-code c4">400</span></td><td>La solicitud está incompleta: falta indicar el archivo, o la ruta no es de un archivo.</td><td>Envía <code>listItemId</code>, <code>driveItemId</code> o <code>filePath</code>.</td></tr>
+          <tr><td>SourceNotFound</td><td><span class="http-code c4">404</span></td><td>El archivo no existe en la biblioteca.</td><td>Revisa la ruta: carpeta del área, nombre exacto y extensión .pbix.</td></tr>
+          <tr><td>PolicyViolation</td><td><span class="http-code c4">422</span></td><td>El archivo no cumple una regla: no es .pbix, está vacío, pesa más de 1000 MB, está fuera de una carpeta de área, ya existe con ese nombre en otra carpeta, o (para el enlace) aún no está publicado.</td><td>Lee <code>error.message</code>: dice cuál regla y cómo corregirla.</td></tr>
+          <tr><td>JobNotFound</td><td><span class="http-code c4">404</span></td><td>No existe un trabajo con ese número (los trabajos terminados se conservan 90 días).</td><td>Verifica el <code>jobId</code>.</td></tr>
+          <tr><td>PublicLinkNotFound</td><td><span class="http-code c4">404</span></td><td>El informe no tiene enlace público, o el que tenía ya no existe en Power BI.</td><td>Solicita uno nuevo con la operación de enlace público.</td></tr>
+          <tr><td>Configuration</td><td><span class="http-code c4">400</span></td><td>La configuración del servidor no coincide con SharePoint o Power BI.</td><td>Avisa a TI: se revisa <code>config.json</code>.</td></tr>
+          <tr><td>ServiceNotAuthenticated</td><td><span class="http-code c5">503</span></td><td>Venció la sesión de la cuenta de servicio en el servidor.</td><td>Avisa a TI: se renueva con <code>pbix login</code> o <code>pbix login --portal</code>.</td></tr>
+          <tr><td>ExternalService</td><td><span class="http-code c5">502</span></td><td>SharePoint o Power BI respondieron con error.</td><td>Espera unos minutos y vuelve a intentar.</td></tr>
+          <tr><td>EmbedCode</td><td><span class="http-code c5">502</span></td><td>Power BI no generó el enlace público.</td><td>Vuelve a intentar. Si se repite, avisa a TI.</td></tr>
+          <tr><td>PublicLinksUnavailable</td><td><span class="http-code c5">503</span></td><td>La generación de enlaces públicos está desactivada en el servidor.</td><td>Avisa a TI.</td></tr>
+          <tr><td>ImportFailed</td><td><span>En el trabajo</span></td><td>Power BI no terminó de importar el informe.</td><td>Lee <code>error.message</code> y vuelve a intentar; si persiste, avisa a TI.</td></tr>
+          <tr><td>InternalError / Unexpected</td><td><span class="http-code c5">500</span></td><td>Ocurrió un error no previsto.</td><td>Avisa a TI con el <code>jobId</code> y la hora: queda en el registro del servidor.</td></tr>
+          <tr class="empty-row" hidden><td colspan="4">Ningún error coincide con la búsqueda.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <p>Un 422 también puede llegar con otro formato, <code>{"detail": [...]}</code>, cuando la solicitud está mal armada (por ejemplo, falta el campo <code>file</code>). Evalúa primero si existe <code>error.code</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="glosario">
+    <div class="wrap">
+      <h2>Términos que vas a encontrar</h2>
+      <dl class="glossary">
+        <div><dt>Trabajo (jobId)</dt><dd>Cada solicitud de publicación. Su número sirve para consultar el avance y el resultado.</dd></div>
+        <div><dt>Área de trabajo central</dt><dd>El área de trabajo de Power BI definida en la configuración (<code>workspaceId</code>). Todos los informes se publican ahí, dentro de la carpeta de su área.</dd></div>
+        <div><dt>Carpeta de área</dt><dd>Carpeta de <span data-site="la biblioteca «{libraryName}»">la biblioteca de informes</span> (Finanzas, Comercial…). Se replica en Power BI con el mismo nombre.</dd></div>
+        <div><dt>Enlace público</dt><dd>Dirección «Publicar en la web» de Power BI. Cualquiera que la tenga ve el informe sin iniciar sesión.</dd></div>
+        <div><dt>Puerta de enlace</dt><dd>Programa instalado en el servidor que permite a Power Automate llegar a la API desde la nube.</dd></div>
+        <div><dt>Sesión de servicio</dt><dd>Inicio de sesión de la cuenta de servicio (<code>auth.delegatedUsername</code>) que la API usa para SharePoint y Power BI. Si vence, la API responde 503.</dd></div>
+        <div><dt>Equipo autorizado</dt><dd>Equipo cuya IP está en la lista de la API y del firewall del servidor.</dd></div>
+        <div><dt>Basic</dt><dd>Forma de enviar usuario y contraseña en cada llamada, en el encabezado <code>Authorization</code>.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="preguntas">
+    <div class="wrap">
+      <h2>Preguntas frecuentes</h2>
+      <details><summary>¿Publicar de nuevo un archivo reemplaza el informe?</summary><div><p>Sí. Si el informe ya existe en su carpeta, se reemplazan el informe y su modelo semántico. Si ya tenía enlace público, el enlace se conserva.</p></div></details>
+      <details><summary>¿Puedo publicar en otra área de trabajo?</summary><div><p>No. La solución publica únicamente en el área de trabajo central. Si envías otra, la solicitud se rechaza con PolicyViolation.</p></div></details>
+      <details><summary>¿La consola de pruebas hace cambios reales?</summary><div><p>Sí. La consola llama a la API de verdad: una publicación reemplaza el informe en Power BI y un enlace público queda visible en internet. Úsala con archivos de prueba.</p></div></details>
+      <details><summary>¿Por qué responde «IpNotAllowed» si ayer funcionaba?</summary><div><p>Con la VPN, tu equipo puede recibir otra IP. Pide a TI que revise si la nueva está dentro del rango autorizado.</p></div></details>
+      <details><summary>¿Dónde está la contraseña?</summary><div><p>En la ficha de credenciales y accesos de TI. No la guardes en archivos ni en el valor inicial de las variables de Postman.</p></div></details>
+    </div>
+  </section>
+  <section id="stack" class="stack-tech">
+    <div class="wrap">
+      <h2>Stack técnico</h2>
+      <p class="section-intro">Para quien mantiene o amplía el servicio. Si solo vas a usar la API, puedes saltarte esta sección.</p>
+
+      <h3>Cómo está organizado el código</h3>
+      <p class="sub-intro">Cuatro capas en <code>src/pbixpublisher</code>. Las dependencias apuntan hacia las reglas del negocio: si Microsoft cambia una API, se ajusta un adaptador sin tocar las reglas. Selecciona una capa para ver sus módulos.</p>
+      <div class="layers" id="layers">
+        <div class="layer-row">
+          <button type="button" class="layer" data-layer="api" aria-pressed="false"><code>api</code><span>Entrada HTTP</span></button>
+          <span class="layer-arrow" aria-hidden="true"><svg viewBox="0 0 40 12"><path d="M0 6h34M28 1l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><small>usa</small></span>
+          <button type="button" class="layer" data-layer="application" aria-pressed="false"><code>application</code><span>Casos de uso</span></button>
+          <span class="layer-arrow" aria-hidden="true"><svg viewBox="0 0 40 12"><path d="M0 6h34M28 1l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><small>usa</small></span>
+          <button type="button" class="layer is-core" data-layer="domain" aria-pressed="true"><code>domain</code><span>Reglas del negocio</span></button>
+          <span class="layer-arrow is-reverse" aria-hidden="true"><svg viewBox="0 0 40 12"><path d="M40 6H6M12 1 6 6l6 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><small>implementa</small></span>
+          <button type="button" class="layer" data-layer="infrastructure" aria-pressed="false"><code>infrastructure</code><span>Adaptadores</span></button>
+        </div>
+        <p class="layer-boot"><code>main.py</code> y <code>config.py</code> arman las piezas al arrancar según <code>config.json</code>.</p>
+        <div class="layer-panel" aria-live="polite" id="layer-panel"></div>
+
+        <template data-layer-detail="api">
+          <h4>api: entrada HTTP</h4>
+          <p>Recibe las solicitudes y arma las respuestas. No sabe nada de SharePoint ni de Power BI.</p>
+          <dl class="modules">
+            <div><dt>app.py</dt><dd>Rutas, respuestas, códigos de error y contrato OpenAPI</dd></div>
+            <div><dt>security.py</dt><dd>Autenticación: Basic, token de Microsoft Entra ID o clave de API</dd></div>
+            <div><dt>ip_allowlist.py</dt><dd>Filtro de IP; las IP del propio servidor siempre se permiten</dd></div>
+            <div><dt>schemas.py</dt><dd>Modelos de solicitud y respuesta con sus ejemplos</dd></div>
+            <div><dt>docs_portal.py</dt><dd>Este portal: páginas, recursos y datos de la instalación</dd></div>
+          </dl>
+        </template>
+        <template data-layer-detail="application">
+          <h4>application: casos de uso</h4>
+          <p>Cada archivo es una tarea completa de principio a fin, escrita contra interfaces y no contra servicios concretos.</p>
+          <dl class="modules">
+            <div><dt>publish_report.py</dt><dd>Publicar un .pbix: descargar, validar, importar y ubicar en su carpeta</dd></div>
+            <div><dt>create_public_link.py</dt><dd>Generar o reutilizar el enlace público y comprobar que siga activo</dd></div>
+            <div><dt>jobs.py</dt><dd>Cola de trabajos, proceso en segundo plano y detección de duplicados</dd></div>
+          </dl>
+        </template>
+        <template data-layer-detail="domain">
+          <h4>domain: reglas del negocio</h4>
+          <p>El centro de la solución. No importa librerías externas, por eso sus pruebas no necesitan red ni Microsoft.</p>
+          <dl class="modules">
+            <div><dt>models.py</dt><dd>Trabajo, informe publicado y enlace público</dd></div>
+            <div><dt>policies.py</dt><dd>Qué archivos, tamaños y áreas de trabajo se permiten</dd></div>
+            <div><dt>errors.py</dt><dd>Los códigos de error que devuelve la API</dd></div>
+            <div><dt>ports.py</dt><dd>Interfaces que implementan los adaptadores</dd></div>
+            <div><dt>redaction.py</dt><dd>Oculta contraseñas y tokens en mensajes y registros</dd></div>
+          </dl>
+        </template>
+        <template data-layer-detail="infrastructure">
+          <h4>infrastructure: adaptadores</h4>
+          <p>La conexión con Microsoft, el disco y Windows. Cada carpeta implementa una interfaz de <code>domain/ports.py</code>.</p>
+          <dl class="modules">
+            <div><dt>auth/</dt><dd>Tokens con MSAL, usuarios Basic y monitor de sesiones</dd></div>
+            <div><dt>sharepoint/</dt><dd>Microsoft Graph: archivos, listas, historial y columnas de estado</dd></div>
+            <div><dt>powerbi/</dt><dd>Importación, carga por partes de archivos grandes y enlace público</dd></div>
+            <div><dt>fabric/</dt><dd>Carpetas del área de trabajo</dd></div>
+            <div><dt>storage/</dt><dd>Cola en SQLite y registros locales en JSON</dd></div>
+            <div><dt>http/</dt><dd>Cliente HTTP con tokens, reintentos y tiempos de espera</dd></div>
+            <div><dt>notifications/</dt><dd>Aviso al terminar mediante una dirección de retorno (callback)</dd></div>
+            <div><dt>runtime/</dt><dd>Registros rotativos y bloqueo para que corra una sola instancia</dd></div>
+          </dl>
+        </template>
+      </div>
+
+      <h3>Tecnologías y versiones</h3>
+      <p class="sub-intro">Versiones exactas de <code>requirements.txt</code>. El número de la última columna te lleva a esa pieza en el diagrama de arriba.</p>
+      <div class="table-scroll">
+        <table class="tech-table">
+          <thead><tr><th scope="col">Tecnología</th><th scope="col">Versión</th><th scope="col">Para qué se usa</th><th scope="col">En el diagrama</th></tr></thead>
+          <tbody>
+            <tr class="group"><th colspan="4" scope="rowgroup">Servicio</th></tr>
+            <tr><td>Python</td><td>3.14</td><td>Lenguaje de todo el servicio (también probado con 3.13)</td><td><button type="button" class="goto" data-goto="4">4</button><button type="button" class="goto" data-goto="5">5</button></td></tr>
+            <tr><td>FastAPI</td><td data-package="fastapi">0.165.2</td><td>Rutas, validación de datos y contrato OpenAPI</td><td><button type="button" class="goto" data-goto="4">4</button></td></tr>
+            <tr><td>uvicorn</td><td data-package="uvicorn">0.56.0</td><td>Servidor web que ejecuta la API</td><td><button type="button" class="goto" data-goto="4">4</button></td></tr>
+            <tr><td>Pydantic</td><td data-package="pydantic">2.14.4</td><td>Modelos de solicitud y respuesta</td><td><button type="button" class="goto" data-goto="4">4</button></td></tr>
+            <tr><td>SQLite</td><td>Incluido en Python</td><td>Cola e historial de trabajos</td><td><button type="button" class="goto" data-goto="5">5</button></td></tr>
+            <tr class="group"><th colspan="4" scope="rowgroup">Identidad y seguridad</th></tr>
+            <tr><td>Microsoft Entra ID</td><td>Servicio de Azure</td><td>Registro de aplicación con permisos delegados para Power BI y Graph</td><td><button type="button" class="goto" data-goto="6">6</button></td></tr>
+            <tr><td>MSAL</td><td data-package="msal">1.39.0</td><td>Obtiene y renueva los tokens de la cuenta de servicio</td><td><button type="button" class="goto" data-goto="6">6</button></td></tr>
+            <tr><td>PyJWT</td><td data-package="pyjwt">2.15.1</td><td>Valida tokens de Entra ID cuando la API se configura en modo <code>entra</code></td><td><button type="button" class="goto" data-goto="4">4</button></td></tr>
+            <tr><td>cryptography</td><td data-package="cryptography">50.0.2</td><td>Criptografía que usan MSAL y PyJWT</td><td><button type="button" class="goto" data-goto="6">6</button></td></tr>
+            <tr><td>Autenticación básica</td><td>PBKDF2-SHA256</td><td>Contraseñas del conector guardadas como hash, nunca en texto</td><td><button type="button" class="goto" data-goto="2">2</button><button type="button" class="goto" data-goto="4">4</button></td></tr>
+            <tr class="group"><th colspan="4" scope="rowgroup">Conexión con Microsoft</th></tr>
+            <tr><td>requests</td><td data-package="requests">2.34.2</td><td>Llamadas HTTP a Graph, Power BI y Fabric</td><td><button type="button" class="goto" data-goto="7">7</button><button type="button" class="goto" data-goto="8">8</button></td></tr>
+            <tr><td>requests-toolbelt</td><td data-package="requests-toolbelt">1.0.0</td><td>Envío del .pbix por partes sin cargarlo entero en memoria</td><td><button type="button" class="goto" data-goto="8">8</button></td></tr>
+            <tr><td>Microsoft Graph</td><td>v1.0</td><td>Archivos y listas de SharePoint</td><td><button type="button" class="goto" data-goto="7">7</button></td></tr>
+            <tr><td>Power BI REST y Fabric REST</td><td>v1.0</td><td>Importación de informes y carpetas del área de trabajo</td><td><button type="button" class="goto" data-goto="8">8</button></td></tr>
+            <tr><td>Portal de Power BI</td><td>Sin versión pública</td><td>«Publicar en la web»; las solicitudes viven en <code>portalRecipe</code></td><td><button type="button" class="goto" data-goto="9">9</button></td></tr>
+            <tr class="group"><th colspan="4" scope="rowgroup">Power Platform</th></tr>
+            <tr><td>Power Automate</td><td>Servicio en la nube</td><td>Flujos que piden las publicaciones</td><td><button type="button" class="goto" data-goto="1">1</button></td></tr>
+            <tr><td>Conector personalizado</td><td>OpenAPI 2.0</td><td>Acción del flujo que llama a la API y espera el resultado</td><td><button type="button" class="goto" data-goto="2">2</button></td></tr>
+            <tr><td>Puerta de enlace de datos local</td><td>Modo estándar</td><td>Lleva la llamada de la nube a la red interna</td><td><button type="button" class="goto" data-goto="3">3</button></td></tr>
+            <tr class="group"><th colspan="4" scope="rowgroup">Operación y documentación</th></tr>
+            <tr><td>Windows y Programador de tareas</td><td>PowerShell 5.1</td><td>Arranque sin sesión iniciada, monitor y scripts de mantenimiento</td><td><button type="button" class="goto" data-goto="4">4</button></td></tr>
+            <tr><td>ReDoc y Swagger UI</td><td>2.5.4 y 5.36.0</td><td>Referencia y consola de pruebas de este portal, servidas sin internet</td><td></td></tr>
+            <tr><td>Montserrat</td><td>Licencia SIL OFL 1.1</td><td>Tipografía de títulos y del logotipo</td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>PbixWebPublisher, versión <span data-version>1.0.0</span>. Documentación de uso interno.</span>
+    <span>Contrato técnico: <a href="/openapi.json">openapi.json</a>. Visores: <a href="/docs/assets/vendor/VERSIONES.txt">versiones y licencias</a>.</span>
+  </div>
+</footer>
+<script src="/docs/assets/portal.js"></script>
+</body>
+</html>
