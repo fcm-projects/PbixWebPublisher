@@ -86,6 +86,14 @@ class FolderServiceTests(unittest.TestCase):
         folders = FabricWorkspaceFolderService(client).findItemFolders(WORKSPACE, "Ventas")
         self.assertEqual(folders, ["F-1", None])
 
+    def testFindReportIdsOnlyListsReportsWithThatName(self):
+        client = FakeFabricClient(items=[
+            {"type": "Report", "id": "R-9", "displayName": "Otro"},
+            {"type": "Report", "id": "R-1", "displayName": "Ventas "},
+            {"type": "SemanticModel", "id": "M-1", "displayName": "Ventas"},
+        ])
+        self.assertEqual(FabricWorkspaceFolderService(client).findReportIds(WORKSPACE, "ventas"), ["R-1"])
+
 
 class ConfigTests(unittest.TestCase):
     def write(self, data):

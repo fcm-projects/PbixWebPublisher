@@ -48,6 +48,7 @@ Cada tarea es una **receta** con una ficha (cuándo usarla, riesgo, tiempo y efe
 | 11 | [Reiniciar el servidor](#receta-11-reiniciar-el-servidor) | Medio |
 | 12 | [Respaldar la configuración](#receta-12-respaldar-la-configuración) | Bajo |
 | 13 | [Desinstalar las tareas](#receta-13-desinstalar-las-tareas) | Alto |
+| 14 | [Carpeta compartida: publicar, revisar la Papelera y recuperar un archivo](#receta-14-carpeta-compartida-publicar-revisar-la-papelera-y-recuperar-un-archivo) | Bajo |
 
 ---
 
@@ -250,9 +251,9 @@ Las sesiones de la cuenta de servicio se renuevan solas mientras la API se usa. 
 **1.** En el estado (receta 1), cada sesión trae su comando en `loginCommand`. Ejecuta solo el que corresponda:
 
 ```powershell
-# Sesión «principal» (publicación, SharePoint y Fabric):
+# Sesión «principal» (SharePoint, Fabric y API de Power BI):
 pbix login
-# Sesión «portal» (enlaces públicos):
+# Sesión «portal» (publicación desde SharePoint y enlaces públicos):
 pbix login --portal
 ```
 
@@ -490,6 +491,60 @@ Detiene la API y elimina las dos tareas; no borra archivos:
 > [!TIP]
 > «Tareas 'PbixWebPublisher' y 'PbixWebPublisher-Monitor' eliminadas.»
 
+
+### Receta 14. Carpeta compartida: publicar, revisar la Papelera y recuperar un archivo
+
+| Cuándo usarla | Riesgo | Tiempo | Efecto en el servicio |
+|---|---|---|---|
+| Para actualizar un informe existente sin duplicarlo, revisar el espacio de la carpeta o recuperar un archivo ya publicado. | Bajo | 5 min | Ninguno: la publicación reemplaza solo el informe indicado. |
+
+La carpeta compartida (`sharedFolder.path`) tiene una carpeta por área, como la biblioteca de SharePoint. Al publicarse con éxito, cada archivo pasa a la carpeta `Papelera` con la fecha y hora delante del nombre (`añomesdiahoraminutosegundo_`) y se borra solo a los 90 días (`sharedFolder.trashRetentionDays`).
+
+**Paso 1.** Ver qué archivos esperan publicarse y cuánto ocupa la Papelera:
+
+```powershell
+$carpeta = "C:\Despliegue\PbixCarpetaCompartida"
+Get-ChildItem $carpeta -Recurse -File | Where-Object FullName -notlike "$carpeta\Papelera\*" | Select-Object FullName, @{n="MB"; e={[math]::Round($_.Length/1MB,1)}}
+"Papelera: {0:N0} MB" -f ((Get-ChildItem "$carpeta\Papelera" -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB)
+```
+
+> [!TIP]
+> La lista de archivos fuera de la Papelera (vacía si no hay pendientes) y el total en MB de la Papelera.
+
+**Paso 2.** Publicar un archivo de la carpeta. Cambia la ruta `"Comercial/Ventas.pbix"` por la del archivo, relativa a la carpeta compartida:
+
+```powershell
+$base = "http://$($env:COMPUTERNAME):8443/api/v1"
+$cred = Get-Credential -UserName "conector-powerautomate" -Message "Contraseña del conector"
+$pair = "{0}:{1}" -f $cred.UserName, $cred.GetNetworkCredential().Password
+$headers = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pair)) }
+$body = @{ filePath = "Comercial/Ventas.pbix"; changeSummary = "Actualización" } | ConvertTo-Json
+$job = Invoke-RestMethod "$base/shared-folder-uploads" -Method Post -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType "application/json; charset=utf-8"
+do { Start-Sleep 15; $job = Invoke-RestMethod "$base/publications/$($job.jobId)" -Headers $headers } until ($job.isFinal)
+$job | Select-Object status, @{n="informe"; e={$_.result.reportId}}, @{n="error"; e={$_.error.message}}
+```
+
+> [!TIP]
+> `status` `Succeeded` y el ID del informe. Si el informe ya existía, es el mismo ID: se reemplazó y conserva su enlace público. El archivo pasa a la Papelera.
+
+> [!NOTE]
+> `PolicyViolation` con «más de un informe» indica duplicados creados desde SharePoint: elimínalos en Power BI, dejando el que tiene el enlace público, y repite. `SourceNotFound` indica que la ruta no coincide con un archivo de la carpeta.
+
+**Paso 3.** Recuperar un archivo de la Papelera: cambia la ruta de la primera línea por la del archivo. Se copia de vuelta a su carpeta, sin el prefijo de fecha:
+
+```powershell
+$archivo = "C:\Despliegue\PbixCarpetaCompartida\Papelera\Comercial\20261214112108_Ventas.pbix"
+$destino = (Split-Path $archivo).Replace("\Papelera", "")
+$nombre = (Split-Path $archivo -Leaf) -replace "^\d{14}_(\d+_)?", ""
+Copy-Item $archivo (Join-Path $destino $nombre)
+Get-ChildItem $destino
+```
+
+> [!TIP]
+> El archivo con su nombre original en la carpeta del área. La copia de la Papelera se conserva hasta que venza.
+
+La ruta (`sharedFolder.path`) y los días de la Papelera (`sharedFolder.trashRetentionDays`) se cambian con la [receta 3](#receta-3-cambiar-configjson-y-aplicar-el-cambio). Si la Papelera ocupa demasiado disco, reducir los días es la forma segura de liberar espacio.
+
 ---
 
 ## Monitoreo y problemas frecuentes
@@ -511,6 +566,10 @@ Detiene la API y elimina las dos tareas; no borra archivos:
 | Los flujos reciben 401 | La contraseña de la conexión no coincide con un usuario vigente. | 7 |
 | Las acciones del conector fallan sin llegar a la API | Revisar la puerta de enlace y el servicio `PBIEgwService`. | 11, paso 2 |
 | Una publicación termina en `Failed` | Leer el código del error en el trabajo y en el log; la sección «Cuando algo falla» de `/docs` explica cada código. | 5 |
+| Una publicación falla con `ImportFailed` o un 401 del portal | La publicación usa la sesión **portal**: renovarla. Si el mensaje dice «formato inesperado» y persiste, Microsoft pudo cambiar la API interna del portal: avisar a desarrollo con el mensaje completo. | 6 |
+| Al volver a publicar desde SharePoint quedan dos informes con el mismo nombre | Es lo esperado en ese modo. Para actualizar un informe sin duplicarlo, usar la carpeta compartida. No borrar el anterior si tiene enlace público: el enlace apunta a él. | 14 |
+| La subida desde la carpeta compartida falla con `PolicyViolation` «más de un informe» | Hay duplicados creados desde SharePoint: eliminarlos en Power BI, dejando el que tiene el enlace público, y repetir. | 14 |
+| La carpeta compartida ocupa mucho disco | Revisar la Papelera y, si hace falta, reducir `sharedFolder.trashRetentionDays`. | 14 y 3 |
 | La API no arranca después de un cambio | Validar `config.json`; si es inválido, restaurar el respaldo. | 3, paso 4 |
 | El log muestra caracteres raros | Leerlo con `-Encoding UTF8`; el archivo está bien. | 5 |
 
@@ -528,7 +587,12 @@ Hallazgos de despliegues reales que conviene tener presentes:
 | Una cuenta de administrador en la tarea no usa sus permisos de administrador | La tarea corre sin elevación: dar permiso explícito sobre la carpeta. |
 | Una ventana nueva no conserva `$api` ni la función `pbix` | Repetir la receta 0 en cada ventana nueva. |
 | `config.json` no admite comentarios | Las listas de acceso se editan en el script de acceso. |
+| Subir un `.pbix` grande desde el servidor tardaba ~10 minutos y la API de Power BI cortaba los envíos largos | La publicación pide a Power BI que importe el archivo directamente desde SharePoint (1,8 GB en 2 min 22 s). |
+| El clúster de Power BI responde en XML si la petición no indica el formato | Las llamadas al portal envían `Accept: application/json`, como el navegador. |
 | Una copia de desarrollo y la instalada chocan en el mismo equipo | Ambas usan el puerto 8443: no ejecutar las dos a la vez. |
+| La importación desde SharePoint siempre crea un informe nuevo | Para actualizar un informe sin duplicarlo, usar la carpeta compartida (subida con «crear o reemplazar»). |
+| Subir por bloques de uno en uno desaprovecha la red | Bloques de 2 MB, 20 en paralelo, como el portal: 1840 MB en 4,6 min. |
+| Exportar el HAR de una carga pesada desde DevTools falla o sale vacío | Usar `chrome://net-export` con *Strip private information* y sin *Include raw bytes*. |
 
 ---
 

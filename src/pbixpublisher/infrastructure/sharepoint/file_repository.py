@@ -1,12 +1,11 @@
-"""Localiza y descarga .pbix de SharePoint a partir de una referencia (Microsoft Graph).
+"""Localiza .pbix de SharePoint a partir de una referencia (Microsoft Graph).
 
-El archivo nunca viaja por el cliente (Power Automate / Power Apps): la API lo descarga
-directamente, por partes, lo que permite archivos de hasta 10 GB.
+El archivo nunca viaja por el cliente (Power Automate / Power Apps) ni por el servicio:
+Power BI lo importa directamente desde SharePoint con la referencia que se obtiene aquí.
 """
 from __future__ import annotations
 
 import threading
-from pathlib import Path
 from urllib.parse import quote, unquote
 
 from ...domain.errors import ConfigurationError, InvalidRequestError, SourceNotFoundError
@@ -17,19 +16,27 @@ from .columns import LibraryColumns
 from .sharepoint_site import SharePointSite
 
 DRIVE_ITEM_SELECT = "id,name,size,webUrl,file,folder,cTag,eTag,lastModifiedDateTime,parentReference"
-DOWNLOAD_CHUNK_BYTES = 8 * 1024 * 1024
 ROOT_MARKER = "root:"
 
 
 def areaFolderFromParentPath(parentPath: str | None) -> str | None:
     """Carpeta de primer nivel a partir de parentReference.path ("/drives/{id}/root:/Comercial/Sub").
 
-    La carpeta del área es la de primer nivel; las subcarpetas que se creen dentro no cambian el destino.
+    La carpeta del área es la de primer nivel; las subcarpetas se replican en Power BI solo si
+    sharepoint.mirrorSubfolders está activo (ver folderPathFromParentPath).
     """
     if not parentPath or ROOT_MARKER not in parentPath:
         return None
     relative = unquote(parentPath.split(ROOT_MARKER, 1)[1]).strip("/")
     return relative.split("/", 1)[0].strip() or None
+
+
+def folderPathFromParentPath(parentPath: str | None) -> tuple[str, ...]:
+    """Todas las carpetas desde la raíz de la biblioteca ("Comercial", "Operaciones Comerciales")."""
+    if not parentPath or ROOT_MARKER not in parentPath:
+        return ()
+    relative = unquote(parentPath.split(ROOT_MARKER, 1)[1]).strip("/")
+    return tuple(part.strip() for part in relative.split("/") if part.strip())
 
 
 class SharePointFileRepository(ISourceFileRepository):
@@ -95,7 +102,9 @@ class SharePointFileRepository(ISourceFileRepository):
             contentTag=driveItem.get("cTag") or hashes.get("quickXorHash") or driveItem.get("lastModifiedDateTime", ""),
             webUrl=driveItem.get("webUrl", ""),
             listItemId=str(fields.get("id") or (driveItem.get("listItem") or {}).get("id") or reference.listItemId or "") or None,
+            listId=site.getListId(libraryName),
             areaFolder=areaFolderFromParentPath(parentPath),
+            folderPath=folderPathFromParentPath(parentPath),
             publishedReportId=str(fields.get(self.columns.reportId) or "").strip() or None,
         )
 
@@ -116,16 +125,3 @@ class SharePointFileRepository(ISourceFileRepository):
         fields.setdefault("id", str(listItemId))
         return driveItem, fields
 
-    # ---------------------------------------------------------------- download
-
-    def download(self, sourceFile: SourceFile, targetDir: Path) -> Path:
-        targetDir = Path(targetDir)
-        targetDir.mkdir(parents=True, exist_ok=True)
-        localPath = targetDir / sourceFile.fileName
-        response = self.graphClient.request(
-            "GET", f"/drives/{sourceFile.driveId}/items/{sourceFile.itemId}/content", stream=True, timeoutSeconds=3600,
-        )
-        with response, open(localPath, "wb") as target:
-            for chunk in response.iter_content(chunk_size=DOWNLOAD_CHUNK_BYTES):
-                target.write(chunk)
-        return localPath

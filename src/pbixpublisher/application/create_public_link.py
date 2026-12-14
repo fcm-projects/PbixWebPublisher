@@ -48,11 +48,26 @@ class CreatePublicLinkUseCase:
         if not source.publishedReportId:
             raise PolicyViolationError(
                 f"'{source.fileName}' todavía no está publicado en el área de trabajo. "
-                "Publíquelo primero (POST /api/v1/publications) y luego solicite el enlace público."
+                "Publíquelo primero (POST /api/v1/sharepoint-imports) y luego solicite el enlace público."
             )
         workspaceId = self.policy.ensureCentralWorkspace(None, self.defaultWorkspaceId, source.fileName)
-        report = self.publisher.getReport(workspaceId, source.publishedReportId)
+        result = self._createOrReuse(self.publisher.getReport(workspaceId, source.publishedReportId))
+        for observer in self.observers:
+            try:
+                observer.onPublicLink(source, result)
+            except Exception:  # el enlace ya existe; un fallo al registrarlo no debe perderlo
+                self.logger.exception("El observador %s falló al registrar el enlace.", type(observer).__name__)
+        return result
 
+    def executeForReport(self, reportId: str) -> PublicLinkResult:
+        """Enlace de un informe identificado por su ID (p. ej. publicado desde la carpeta compartida,
+        que no tiene columna de SharePoint donde quede registrado el informe)."""
+        if not (reportId or "").strip():
+            raise InvalidRequestError("Indique el ID del informe.")
+        workspaceId = self.policy.ensureCentralWorkspace(None, self.defaultWorkspaceId, reportId)
+        return self._createOrReuse(self.publisher.getReport(workspaceId, reportId.strip()))
+
+    def _createOrReuse(self, report: PublishedReport) -> PublicLinkResult:
         with self._lockFor(report.reportId):  # dos solicitudes simultáneas no deben crear dos códigos
             existing = self.registry.findByReportId(report.reportId)
             replaced = None
@@ -75,12 +90,6 @@ class CreatePublicLinkUseCase:
                 self.registry.save(report, link)  # reemplaza el registro anterior si lo había
                 self.logger.info("Enlace público generado para '%s': %s", report.reportName, link.url)
                 result = PublicLinkResult(report, link, isNewLink=True, replacedLink=replaced)
-
-        for observer in self.observers:
-            try:
-                observer.onPublicLink(source, result)
-            except Exception:  # el enlace ya existe; un fallo al registrarlo no debe perderlo
-                self.logger.exception("El observador %s falló al registrar el enlace.", type(observer).__name__)
         return result
 
     def findRegisteredLink(self, reportId: str) -> tuple[PublicEmbedLink | None, bool]:

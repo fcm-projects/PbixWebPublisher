@@ -31,7 +31,7 @@
   <section class="hero">
     <div class="wrap">
       <h1>Publica tus informes .pbix en Power BI con una sola llamada</h1>
-      <p class="lead">Indica qué archivo .pbix de <span data-site="la biblioteca «{libraryName}»">la biblioteca de SharePoint</span> quieres publicar. La API lo lleva al área de trabajo central de Power BI y, cuando lo pidas, genera su enlace público.</p>
+      <p class="lead">Indica qué archivo .pbix de <span data-site="la biblioteca «{libraryName}»">la biblioteca de SharePoint</span> quieres publicar, o cópialo en la carpeta compartida del servidor para actualizar un informe que ya existe. La API lo lleva al área de trabajo central de Power BI y, cuando lo pidas, genera su enlace público.</p>
 
       <div class="route" id="route">
         <p class="route-title">Recorrido de un informe y estado actual de cada paso</p>
@@ -103,7 +103,7 @@
               <div class="tabpanel" role="tabpanel" id="tab-pa" aria-labelledby="t-pa">
                 <ol>
                   <li>En tu flujo, agrega una acción y busca el conector <strong>PbixWebPublisher</strong>.</li>
-                  <li>Elige <strong>Publicar un .pbix de SharePoint</strong>. La primera vez te pedirá crear la conexión: usuario, contraseña y la puerta de enlace de datos local que te indique TI.</li>
+                  <li>Elige <strong>Importar un .pbix desde SharePoint</strong>. La primera vez te pedirá crear la conexión: usuario, contraseña y la puerta de enlace de datos local que te indique TI.</li>
                   <li>En <strong>Ruta en la biblioteca</strong> escribe, por ejemplo, <code>Finanzas/Informe de prueba.pbix</code>. Si el flujo nace de un desencadenador de SharePoint, usa mejor <strong>ID del elemento</strong>.</li>
                   <li>Guarda y prueba. La acción espera sola hasta que la publicación termine y devuelve el <strong>Estado</strong> (Succeeded o Failed) y los datos del informe.</li>
                 </ol>
@@ -115,7 +115,7 @@ $pair = "{0}:{1}" -f $cred.UserName, $cred.GetNetworkCredential().Password
 $headers = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pair)) }
 
 $body = @{ file = @{ filePath = "Finanzas/Informe de prueba.pbix" } } | ConvertTo-Json
-$job = Invoke-RestMethod "$base/publications" -Method Post -Headers $headers -Body $body -ContentType "application/json; charset=utf-8"
+$job = Invoke-RestMethod "$base/sharepoint-imports" -Method Post -Headers $headers -Body $body -ContentType "application/json; charset=utf-8"
 
 do { Start-Sleep 30; $job = Invoke-RestMethod "$base/publications/$($job.jobId)" -Headers $headers } until ($job.isFinal)
 $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}}, @{n="error"; e={$_.error.message}}</pre></div>
@@ -148,7 +148,7 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
         <div class="phase">
           <span class="http">202 Accepted</span>
           <h3>Esperas</h3>
-          <p>Mientras el informe se descarga de SharePoint y se importa en Power BI, la consulta sigue respondiendo 202 e indica cuántos segundos esperar antes de volver a preguntar (30, o 60 si el archivo pasa de 1 GB).</p>
+          <p>Mientras Power BI importa el informe desde SharePoint (o el servicio lo sube desde la carpeta compartida), la consulta sigue respondiendo 202 e indica cuántos segundos esperar antes de volver a preguntar (30, o 60 si el archivo pasa de 1 GB).</p>
         </div>
         <div class="phase">
           <span class="http">200 OK</span>
@@ -179,7 +179,7 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
             <div class="arch-node" data-step="1">
               <button type="button" class="node-btn"><span class="num">1</span><span class="n-title">Flujo de Power Automate</span><span class="n-sub">Pide publicar un informe</span></button>
               <div class="node-detail" hidden>
-                <p>Un flujo de Power Automate, o una app de Power Apps, indica qué archivo .pbix de SharePoint hay que publicar. Es el punto de partida y el que recibe el resultado final.</p>
+                <p>Un flujo de Power Automate, o una app de Power Apps, indica qué archivo .pbix hay que publicar: de SharePoint o de la carpeta compartida del servidor. Es el punto de partida y el que recibe el resultado final.</p>
                 <dl>
                   <div><dt>Tecnología</dt><dd>Power Automate, acción del conector personalizado</dd></div>
                   <div><dt>Dónde corre</dt><dd>Nube de Microsoft</dd></div>
@@ -260,9 +260,9 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
           <div class="arch-zone" role="group" aria-labelledby="zone-m365">
             <p class="zone-name" id="zone-m365">Microsoft 365 y Power BI <span>nube de Microsoft</span></p>
             <div class="arch-node" data-step="7">
-              <button type="button" class="node-btn"><span class="num">7</span><span class="n-title">SharePoint</span><span class="n-sub">De donde sale el .pbix</span></button>
+              <button type="button" class="node-btn"><span class="num">7</span><span class="n-title">SharePoint</span><span class="n-sub">De donde sale el .pbix (o de la carpeta compartida)</span></button>
               <div class="node-detail" hidden>
-                <p>Descarga el archivo .pbix de la biblioteca de informes y, al terminar, deja registrado el resultado en el historial de publicaciones.</p>
+                <p>Ubica el archivo .pbix en la biblioteca de informes y, al terminar, deja registrado el resultado en el historial de publicaciones.</p>
                 <dl>
                   <div><dt>Tecnología</dt><dd>Microsoft Graph</dd></div>
                   <div><dt>Dónde corre</dt><dd data-site="Biblioteca «{libraryName}» del sitio configurado en sharepoint.siteUrl">El sitio y la biblioteca configurados en <code>sharepoint</code></dd></div>
@@ -274,9 +274,9 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
             <div class="arch-node" data-step="8">
               <button type="button" class="node-btn"><span class="num">8</span><span class="n-title">Power BI</span><span class="n-sub">Importa el informe</span></button>
               <div class="node-detail" hidden>
-                <p>Sube el archivo al área de trabajo y espera a que la importación termine. Si el informe ya existía lo reemplaza y lo ubica en su carpeta.</p>
+                <p>Pide a Power BI que importe el archivo directamente desde SharePoint, o le sube el de la carpeta compartida reemplazando el informe existente, en la carpeta del área, y espera a que quede registrado.</p>
                 <dl>
-                  <div><dt>Tecnología</dt><dd>API REST de Power BI (Imports) y carpetas de Fabric; los archivos grandes se suben por partes</dd></div>
+                  <div><dt>Tecnología</dt><dd>Importación desde SharePoint del portal de Power BI, API REST de Power BI (importación con «crear o reemplazar» y subida por bloques en paralelo) y carpetas de Fabric</dd></div>
                   <div><dt>Dónde corre</dt><dd>Servicio Power BI, en el área de trabajo configurada</dd></div>
                   <div><dt>Configuración</dt><dd><code>workspaceId</code>, <code>tuning.importTimeoutMinutes</code>, <code>tuning.largeFileThresholdMb</code></dd></div>
                   <div><dt>Si falla</dt><dd><code>ImportFailed</code>, con el detalle que devuelve Power BI.</dd></div>
@@ -323,14 +323,16 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
   <section id="operaciones">
     <div class="wrap">
       <h2>Lo que puedes hacer</h2>
-      <p class="section-intro">Las siete operaciones de la API. Todas piden usuario y contraseña, salvo la consulta de estado. El detalle de cada campo está en la referencia.</p>
+      <p class="section-intro">Las nueve operaciones de la API. Hay dos formas de publicar, según dónde esté el archivo: en la biblioteca de SharePoint o en la carpeta compartida del servidor. Todas piden usuario y contraseña, salvo la consulta de estado. El detalle de cada campo está en la referencia.</p>
       <div class="ops">
         <div class="op"><span class="method">GET</span><span class="path">/api/v1/health</span><span class="what">Ver si el servicio y sus sesiones están en orden<small>No pide contraseña</small></span><a class="more" href="/docs/referencia#operation/GetHealth">Ver detalle</a></div>
-        <div class="op"><span class="method post">POST</span><span class="path">/api/v1/publications</span><span class="what">Publicar un .pbix de SharePoint<small>Devuelve el trabajo y su número de seguimiento</small></span><a class="more" href="/docs/referencia#operation/SubmitPublication">Ver detalle</a></div>
+        <div class="op"><span class="method post">POST</span><span class="path">/api/v1/sharepoint-imports</span><span class="what">Importar un .pbix desde SharePoint<small>Rápido también con archivos grandes; volver a importar crea un informe nuevo</small></span><a class="more" href="/docs/referencia#operation/SubmitSharePointImport">Ver detalle</a></div>
+        <div class="op"><span class="method post">POST</span><span class="path">/api/v1/shared-folder-uploads</span><span class="what">Subir un .pbix de la carpeta compartida<small>Si el informe ya existe, lo reemplaza y conserva su ID y su enlace</small></span><a class="more" href="/docs/referencia#operation/SubmitSharedFolderUpload">Ver detalle</a></div>
         <div class="op"><span class="method">GET</span><span class="path">/api/v1/publications/{jobId}/operation</span><span class="what">Esperar el resultado de una publicación<small>Power Automate la usa automáticamente</small></span><a class="more" href="/docs/referencia#operation/GetPublicationOperation">Ver detalle</a></div>
         <div class="op"><span class="method">GET</span><span class="path">/api/v1/publications/{jobId}</span><span class="what">Consultar cómo va un trabajo<small>Responde al instante, en cualquier estado</small></span><a class="more" href="/docs/referencia#operation/GetPublication">Ver detalle</a></div>
         <div class="op"><span class="method">GET</span><span class="path">/api/v1/publications</span><span class="what">Listar las publicaciones recientes<small>Se puede filtrar por estado</small></span><a class="more" href="/docs/referencia#operation/ListPublications">Ver detalle</a></div>
         <div class="op"><span class="method post">POST</span><span class="path">/api/v1/public-links</span><span class="what">Generar el enlace público de un informe ya publicado<small>Si ya tenía uno, lo reutiliza</small></span><a class="more" href="/docs/referencia#operation/CreatePublicLink">Ver detalle</a></div>
+        <div class="op"><span class="method post">POST</span><span class="path">/api/v1/public-links/{reportId}</span><span class="what">Generar el enlace público de un informe por su ID<small>Para lo publicado desde la carpeta compartida</small></span><a class="more" href="/docs/referencia#operation/CreateReportPublicLink">Ver detalle</a></div>
         <div class="op"><span class="method">GET</span><span class="path">/api/v1/public-links/{reportId}</span><span class="what">Consultar el enlace público de un informe<small>No crea nada</small></span><a class="more" href="/docs/referencia#operation/GetPublicLink">Ver detalle</a></div>
       </div>
       <div class="btn-row">
@@ -355,16 +357,16 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
           <tr><td>Unauthorized</td><td><span class="http-code c4">401</span></td><td>Falta el usuario y contraseña o no son correctos.</td><td>Revisa la credencial de la conexión o de la variable de Postman.</td></tr>
           <tr><td>IpNotAllowed</td><td><span class="http-code c4">403</span></td><td>Tu equipo no está en la lista de equipos autorizados.</td><td>Pide a TI que agregue tu IP. Con VPN, la IP puede cambiar.</td></tr>
           <tr><td>InvalidRequest</td><td><span class="http-code c4">400</span></td><td>La solicitud está incompleta: falta indicar el archivo, o la ruta no es de un archivo.</td><td>Envía <code>listItemId</code>, <code>driveItemId</code> o <code>filePath</code>.</td></tr>
-          <tr><td>SourceNotFound</td><td><span class="http-code c4">404</span></td><td>El archivo no existe en la biblioteca.</td><td>Revisa la ruta: carpeta del área, nombre exacto y extensión .pbix.</td></tr>
-          <tr><td>PolicyViolation</td><td><span class="http-code c4">422</span></td><td>El archivo no cumple una regla: no es .pbix, está vacío, pesa más de 1000 MB, está fuera de una carpeta de área, ya existe con ese nombre en otra carpeta, o (para el enlace) aún no está publicado.</td><td>Lee <code>error.message</code>: dice cuál regla y cómo corregirla.</td></tr>
+          <tr><td>SourceNotFound</td><td><span class="http-code c4">404</span></td><td>El archivo no existe en la biblioteca o en la carpeta compartida.</td><td>Revisa la ruta: carpeta del área, nombre exacto y extensión .pbix.</td></tr>
+          <tr><td>PolicyViolation</td><td><span class="http-code c4">422</span></td><td>El archivo no cumple una regla: no es .pbix, está vacío, supera el tamaño máximo (10 GB en el servidor), está fuera de una carpeta de área, una subcarpeta tiene un nombre no admitido, ya existe con ese nombre en otra área, tiene duplicados en Power BI (al subir desde la carpeta compartida), o (para el enlace) aún no está publicado.</td><td>Lee <code>error.message</code>: dice cuál regla y cómo corregirla.</td></tr>
           <tr><td>JobNotFound</td><td><span class="http-code c4">404</span></td><td>No existe un trabajo con ese número (los trabajos terminados se conservan 90 días).</td><td>Verifica el <code>jobId</code>.</td></tr>
           <tr><td>PublicLinkNotFound</td><td><span class="http-code c4">404</span></td><td>El informe no tiene enlace público, o el que tenía ya no existe en Power BI.</td><td>Solicita uno nuevo con la operación de enlace público.</td></tr>
-          <tr><td>Configuration</td><td><span class="http-code c4">400</span></td><td>La configuración del servidor no coincide con SharePoint o Power BI.</td><td>Avisa a TI: se revisa <code>config.json</code>.</td></tr>
+          <tr><td>Configuration</td><td><span class="http-code c4">400</span></td><td>La configuración del servidor no coincide con SharePoint o Power BI, o la carpeta compartida no está configurada.</td><td>Avisa a TI: se revisa <code>config.json</code>.</td></tr>
           <tr><td>ServiceNotAuthenticated</td><td><span class="http-code c5">503</span></td><td>Venció la sesión de la cuenta de servicio en el servidor.</td><td>Avisa a TI: se renueva con <code>pbix login</code> o <code>pbix login --portal</code>.</td></tr>
           <tr><td>ExternalService</td><td><span class="http-code c5">502</span></td><td>SharePoint o Power BI respondieron con error.</td><td>Espera unos minutos y vuelve a intentar.</td></tr>
           <tr><td>EmbedCode</td><td><span class="http-code c5">502</span></td><td>Power BI no generó el enlace público.</td><td>Vuelve a intentar. Si se repite, avisa a TI.</td></tr>
           <tr><td>PublicLinksUnavailable</td><td><span class="http-code c5">503</span></td><td>La generación de enlaces públicos está desactivada en el servidor.</td><td>Avisa a TI.</td></tr>
-          <tr><td>ImportFailed</td><td><span>En el trabajo</span></td><td>Power BI no terminó de importar el informe.</td><td>Lee <code>error.message</code> y vuelve a intentar; si persiste, avisa a TI.</td></tr>
+          <tr><td>ImportFailed</td><td><span>En el trabajo</span></td><td>Power BI no terminó de importar el informe, la sesión del portal venció o el archivo de la carpeta compartida siguió copiándose más de 60 minutos.</td><td>Lee <code>error.message</code> y vuelve a intentar; si persiste, avisa a TI.</td></tr>
           <tr><td>InternalError / Unexpected</td><td><span class="http-code c5">500</span></td><td>Ocurrió un error no previsto.</td><td>Avisa a TI con el <code>jobId</code> y la hora: queda en el registro del servidor.</td></tr>
           <tr class="empty-row" hidden><td colspan="4">Ningún error coincide con la búsqueda.</td></tr>
         </tbody>
@@ -382,6 +384,8 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
         <div><dt>Trabajo (jobId)</dt><dd>Cada solicitud de publicación. Su número sirve para consultar el avance y el resultado.</dd></div>
         <div><dt>Área de trabajo central</dt><dd>El área de trabajo de Power BI definida en la configuración (<code>workspaceId</code>). Todos los informes se publican ahí, dentro de la carpeta de su área.</dd></div>
         <div><dt>Carpeta de área</dt><dd>Carpeta de <span data-site="la biblioteca «{libraryName}»">la biblioteca de informes</span> (Finanzas, Comercial…). Se replica en Power BI con el mismo nombre.</dd></div>
+        <div><dt>Carpeta compartida</dt><dd>Carpeta del servidor (<code>sharedFolder.path</code>) con la misma organización por áreas. Lo que se publica desde ahí reemplaza el informe existente y conserva su enlace.</dd></div>
+        <div><dt>Papelera</dt><dd>Carpeta dentro de la carpeta compartida adonde pasa cada archivo publicado, con la fecha y hora delante del nombre. Se vacía sola a los 90 días.</dd></div>
         <div><dt>Enlace público</dt><dd>Dirección «Publicar en la web» de Power BI. Cualquiera que la tenga ve el informe sin iniciar sesión.</dd></div>
         <div><dt>Puerta de enlace</dt><dd>Programa instalado en el servidor que permite a Power Automate llegar a la API desde la nube.</dd></div>
         <div><dt>Sesión de servicio</dt><dd>Inicio de sesión de la cuenta de servicio (<code>auth.delegatedUsername</code>) que la API usa para SharePoint y Power BI. Si vence, la API responde 503.</dd></div>
@@ -394,9 +398,11 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
   <section id="preguntas">
     <div class="wrap">
       <h2>Preguntas frecuentes</h2>
-      <details><summary>¿Publicar de nuevo un archivo reemplaza el informe?</summary><div><p>Sí. Si el informe ya existe en su carpeta, se reemplazan el informe y su modelo semántico. Si ya tenía enlace público, el enlace se conserva.</p></div></details>
+      <details><summary>¿Publicar de nuevo un archivo reemplaza el informe?</summary><div><p>Depende de cómo se publique. Desde <strong>SharePoint</strong> (<code>sharepoint-imports</code>), volver a publicar crea un informe nuevo, con otro ID, junto al anterior; el enlace público sigue apuntando al anterior, y la respuesta lo avisa con <code>result.duplicateCreated</code> en <code>true</code> y el mensaje de <code>result.notice</code>. Desde la <strong>carpeta compartida</strong> (<code>shared-folder-uploads</code>), el informe con el mismo nombre se reemplaza y conserva su ID y su enlace público.</p><p>Un mismo informe debe publicarse siempre de la misma forma: si ya tiene duplicados creados desde SharePoint, Power BI no sabe cuál reemplazar y la subida falla con <code>PolicyViolation</code> hasta que se eliminen.</p></div></details>
+      <details><summary>¿Cómo se usa la carpeta compartida?</summary><div><p>Copia el archivo en la carpeta compartida del servidor que te indique TI, dentro de la carpeta de tu área (igual que en la biblioteca de SharePoint), y solicita la subida con su ruta, por ejemplo <code>{"filePath": "Comercial/Ventas.pbix"}</code>. Si la copia aún no termina, el trabajo espera. Cuando se publica con éxito, el archivo pasa a la carpeta <strong>Papelera</strong>, con la fecha y hora delante del nombre (por ejemplo <code>20261214103549_Ventas.pbix</code>); para recuperarlo, cópialo de vuelta y quítale ese prefijo. La Papelera se vacía sola a los 90 días. Si la publicación falla, el archivo se queda donde está para volver a intentarlo.</p></div></details>
+      <details><summary>¿Se respetan las subcarpetas de SharePoint?</summary><div><p>Sí. Las subcarpetas dentro de la carpeta del área se replican en Power BI y se crean la primera vez (por ejemplo, Comercial › Operaciones Comerciales).</p></div></details>
       <details><summary>¿Puedo publicar en otra área de trabajo?</summary><div><p>No. La solución publica únicamente en el área de trabajo central. Si envías otra, la solicitud se rechaza con PolicyViolation.</p></div></details>
-      <details><summary>¿La consola de pruebas hace cambios reales?</summary><div><p>Sí. La consola llama a la API de verdad: una publicación reemplaza el informe en Power BI y un enlace público queda visible en internet. Úsala con archivos de prueba.</p></div></details>
+      <details><summary>¿La consola de pruebas hace cambios reales?</summary><div><p>Sí. La consola llama a la API de verdad: una publicación crea o actualiza informes en Power BI y un enlace público queda visible en internet. Úsala con archivos de prueba.</p></div></details>
       <details><summary>¿Por qué responde «IpNotAllowed» si ayer funcionaba?</summary><div><p>Con la VPN, tu equipo puede recibir otra IP. Pide a TI que revise si la nueva está dentro del rango autorizado.</p></div></details>
       <details><summary>¿Dónde está la contraseña?</summary><div><p>En la ficha de credenciales y accesos de TI. No la guardes en archivos ni en el valor inicial de las variables de Postman.</p></div></details>
     </div>
@@ -436,7 +442,7 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
           <h4>application: casos de uso</h4>
           <p>Cada archivo es una tarea completa de principio a fin, escrita contra interfaces y no contra servicios concretos.</p>
           <dl class="modules">
-            <div><dt>publish_report.py</dt><dd>Publicar un .pbix: descargar, validar, importar y ubicar en su carpeta</dd></div>
+            <div><dt>publish_report.py</dt><dd>Publicar un .pbix: validar, ubicar su carpeta e importar desde SharePoint o subirlo con reemplazo</dd></div>
             <div><dt>create_public_link.py</dt><dd>Generar o reutilizar el enlace público y comprobar que siga activo</dd></div>
             <div><dt>jobs.py</dt><dd>Cola de trabajos, proceso en segundo plano y detección de duplicados</dd></div>
           </dl>
@@ -458,9 +464,9 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
           <dl class="modules">
             <div><dt>auth/</dt><dd>Tokens con MSAL, usuarios Basic y monitor de sesiones</dd></div>
             <div><dt>sharepoint/</dt><dd>Microsoft Graph: archivos, listas, historial y columnas de estado</dd></div>
-            <div><dt>powerbi/</dt><dd>Importación, carga por partes de archivos grandes y enlace público</dd></div>
+            <div><dt>powerbi/</dt><dd>Importación desde SharePoint, subida con reemplazo (por bloques en paralelo) y enlace público</dd></div>
             <div><dt>fabric/</dt><dd>Carpetas del área de trabajo</dd></div>
-            <div><dt>storage/</dt><dd>Cola en SQLite y registros locales en JSON</dd></div>
+            <div><dt>storage/</dt><dd>Cola en SQLite, registros locales en JSON y carpeta compartida con su Papelera</dd></div>
             <div><dt>http/</dt><dd>Cliente HTTP con tokens, reintentos y tiempos de espera</dd></div>
             <div><dt>notifications/</dt><dd>Aviso al terminar mediante una dirección de retorno (callback)</dd></div>
             <div><dt>runtime/</dt><dd>Registros rotativos y bloqueo para que corra una sola instancia</dd></div>
@@ -488,7 +494,6 @@ $job | Select-Object status, finishedAt, @{n="informe"; e={$_.result.reportName}
             <tr><td>Autenticación básica</td><td>PBKDF2-SHA256</td><td>Contraseñas del conector guardadas como hash, nunca en texto</td><td><button type="button" class="goto" data-goto="2">2</button><button type="button" class="goto" data-goto="4">4</button></td></tr>
             <tr class="group"><th colspan="4" scope="rowgroup">Conexión con Microsoft</th></tr>
             <tr><td>requests</td><td data-package="requests">2.34.2</td><td>Llamadas HTTP a Graph, Power BI y Fabric</td><td><button type="button" class="goto" data-goto="7">7</button><button type="button" class="goto" data-goto="8">8</button></td></tr>
-            <tr><td>requests-toolbelt</td><td data-package="requests-toolbelt">1.0.0</td><td>Envío del .pbix por partes sin cargarlo entero en memoria</td><td><button type="button" class="goto" data-goto="8">8</button></td></tr>
             <tr><td>Microsoft Graph</td><td>v1.0</td><td>Archivos y listas de SharePoint</td><td><button type="button" class="goto" data-goto="7">7</button></td></tr>
             <tr><td>Power BI REST y Fabric REST</td><td>v1.0</td><td>Importación de informes y carpetas del área de trabajo</td><td><button type="button" class="goto" data-goto="8">8</button></td></tr>
             <tr><td>Portal de Power BI</td><td>Sin versión pública</td><td>«Publicar en la web»; las solicitudes viven en <code>portalRecipe</code></td><td><button type="button" class="goto" data-goto="9">9</button></td></tr>

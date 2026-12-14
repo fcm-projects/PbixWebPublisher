@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Publish Power BI <code>.pbix</code> files from SharePoint and manage their "Publish to web" links through a REST API.</strong><br>
+  <strong>Publish Power BI <code>.pbix</code> files from SharePoint or a shared folder and manage their "Publish to web" links through a REST API.</strong><br>
   Built to be called from Power Automate and Power Apps through a custom connector.
 </p>
 
@@ -26,13 +26,17 @@ PbixWebPublisher is an internal service that does that work:
 
 1. An analyst saves the `.pbix` in their area's folder of a SharePoint library.
 2. A flow (or an app) asks for the publication by sending **only a reference** to the file.
-3. The service downloads the file straight from SharePoint, imports it into a central Power BI workspace, in a folder that mirrors the area, and writes the result back to the file.
-4. The public link is requested **separately**, so it can go through its own approval. The service creates it, or reuses the existing one, and records it.
+3. Power BI imports the file straight from SharePoint into a central workspace, in a folder that mirrors the area, and the service writes the result back to the file.
+4. To **update** a report without duplicating it, the file is copied to a shared folder on the server: the service uploads it with "create or overwrite", the report keeps its ID and public link, and the file is moved to a recycle folder.
+5. The public link is requested **separately**, so it can go through its own approval. The service creates it, or reuses the existing one, and records it.
 
 ## Features
 
 - **Asynchronous API** (`202 Accepted` + `Location` + `Retry-After`) with a persistent SQLite job queue that survives restarts.
-- **Large files:** chunked upload for files of 1 GB or more; the file never passes through Power Automate (up to 10 GB).
+- **Two publishing modes:** from SharePoint, Power BI imports the file without it passing through the server; from the shared folder, the service uploads it and **overwrites** the existing report, keeping its ID and public link.
+- **Large files:** up to 10 GB and never through Power Automate. From the shared folder, files of 1 GB or more are uploaded in 2 MB blocks, 20 in parallel, like the Power BI portal.
+- **Duplicate notice:** if a report with the same name already existed, the result says so (`duplicateCreated`, `existingReportIds` and `notice`).
+- **Recycle folder:** files published from the shared folder are moved to `Papelera` with a timestamp prefix and deleted automatically after 90 days (configurable).
 - **One central workspace, one folder per area**, with name-collision protection across areas.
 - **Public links on demand:** allow-list of reports, disabled by default, automatic replacement of links deleted in Power BI.
 - **Results in SharePoint:** status columns on the file, optional history and link registry lists.
@@ -48,19 +52,23 @@ PbixWebPublisher is an internal service that does that work:
 flowchart LR
   F["Power Automate flow"] --> C["Custom connector"] --> G["On-premises data gateway"]
   G -- "HTTP (local)" --> API["PbixWebPublisher API<br/>Windows server"]
-  API -- "download .pbix" --> SP["SharePoint (Graph)"]
-  API -- "import into area folder" --> PBI["Power BI / Fabric"]
+  CF["Shared folder<br/>on the server"] -- "upload and overwrite" --> API
+  API -- "reads and updates columns" --> SP["SharePoint (Graph)"]
+  API -- "import or upload into area folder" --> PBI["Power BI / Fabric"]
+  SP -. "Power BI imports the .pbix" .-> PBI
   API -- "create or reuse link" --> POR["Power BI portal<br/>Publish to web"]
   API -- "tokens (MSAL)" --> E["Microsoft Entra ID"]
 ```
 
 | Method and path | Use |
 |---|---|
-| `POST /api/v1/publications` | Publish a file to the workspace → `202` with a job |
+| `POST /api/v1/sharepoint-imports` | Import a SharePoint file into the workspace → `202` with a job |
+| `POST /api/v1/shared-folder-uploads` | Upload a file from the shared folder; overwrites the report if it exists → `202` with a job |
 | `GET /api/v1/publications/{jobId}` | Job status (`Queued`, `Running`, `Succeeded`, `Failed`) |
 | `GET /api/v1/publications/{jobId}/operation` | Async polling endpoint used by Power Automate |
 | `GET /api/v1/publications` | Recent jobs |
-| `POST /api/v1/public-links` | Create or reuse the public link of a published file |
+| `POST /api/v1/public-links` | Create or reuse the public link of a published SharePoint file |
+| `POST /api/v1/public-links/{reportId}` | Create or reuse the public link by report ID (for shared-folder publications) |
 | `GET /api/v1/public-links/{reportId}` | Registered link of a report |
 | `GET /api/v1/health` | Service and session status (no authentication) |
 
@@ -71,7 +79,7 @@ Requirements: Windows 10/11 or Windows Server 2016+, Python 3.13 or 3.14 (64-bit
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item config.example.json config.json      # fill in tenant, app, workspace and SharePoint values
+Copy-Item config.example.json config.json      # fill in tenant, app, workspace, SharePoint and, if used, sharedFolder.path
 $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m pbixpublisher --config config.json check-config
 .\.venv\Scripts\python.exe -m pbixpublisher --config config.json user set --user connector --generate

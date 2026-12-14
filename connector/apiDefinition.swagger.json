@@ -3,7 +3,7 @@
   "info": {
     "title": "PbixWebPublisher",
     "version": "1.0.0",
-    "description": "Publica en Power BI los .pbix de SharePoint y genera su enlace Publish to web."
+    "description": "Publica en Power BI los .pbix de SharePoint o de la carpeta compartida del servidor y genera su enlace Publish to web."
   },
   "host": "127.0.0.1:8443",
   "basePath": "/api/v1",
@@ -17,11 +17,11 @@
     "application/json"
   ],
   "paths": {
-    "/publications": {
+    "/sharepoint-imports": {
       "post": {
-        "operationId": "SubmitPublication",
-        "summary": "Publicar un .pbix de SharePoint",
-        "description": "Encola la publicación y espera el resultado (patrón asíncrono: la acción termina cuando el trabajo finaliza).",
+        "operationId": "SubmitSharePointImport",
+        "summary": "Importar un .pbix desde SharePoint",
+        "description": "Power BI importa el archivo desde la biblioteca y la acción espera el resultado (patrón asíncrono). Volver a importar crea un informe nuevo; para reemplazar, use la carpeta compartida.",
         "x-ms-visibility": "important",
         "parameters": [
           {
@@ -91,7 +91,85 @@
             }
           }
         }
-      },
+      }
+    },
+    "/shared-folder-uploads": {
+      "post": {
+        "operationId": "SubmitSharedFolderUpload",
+        "summary": "Subir un .pbix de la carpeta compartida",
+        "description": "El servicio sube el archivo copiado en la carpeta compartida del servidor y la acción espera el resultado (patrón asíncrono). Si el informe ya existe, lo reemplaza y conserva su ID y su enlace público.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/SharedFolderUploadRequest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trabajo terminado",
+            "schema": {
+              "$ref": "#/definitions/Job"
+            }
+          },
+          "202": {
+            "description": "Solicitud aceptada; consultar Location",
+            "schema": {
+              "$ref": "#/definitions/Job"
+            },
+            "headers": {
+              "Location": {
+                "type": "string"
+              },
+              "Retry-After": {
+                "type": "integer"
+              }
+            }
+          },
+          "400": {
+            "description": "Ruta inválida o carpeta compartida no configurada",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Sin permiso Publications.Submit",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "Archivo o trabajo no encontrado en la carpeta compartida",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "422": {
+            "description": "No cumple la política (extensión, tamaño, área de trabajo)",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "502": {
+            "description": "Error de Power BI",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/publications": {
       "get": {
         "operationId": "ListPublications",
         "summary": "Listar publicaciones recientes",
@@ -348,6 +426,52 @@
       }
     },
     "/public-links/{reportId}": {
+      "post": {
+        "operationId": "CreateReportPublicLink",
+        "summary": "Generar enlace público por ID de informe",
+        "description": "Genera o reutiliza el enlace Publish to web de un informe identificado por su ID (p. ej. el publicado desde la carpeta compartida).",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "x-ms-summary": "ID del informe"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enlace generado o reutilizado",
+            "schema": {
+              "$ref": "#/definitions/PublicLink"
+            }
+          },
+          "422": {
+            "description": "No publicado, fuera de la lista blanca o publicación web deshabilitada",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "502": {
+            "description": "Falló la llamada al portal de Power BI",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "El informe no existe en el área de trabajo",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "GetPublicLink",
         "summary": "Consultar enlace público",
@@ -440,6 +564,33 @@
         }
       }
     },
+    "SharedFolderUploadRequest": {
+      "type": "object",
+      "required": [
+        "filePath"
+      ],
+      "properties": {
+        "filePath": {
+          "type": "string",
+          "x-ms-summary": "Ruta en la carpeta compartida",
+          "description": "Carpeta del área, subcarpetas y archivo, p. ej. Comercial/Ventas.pbix."
+        },
+        "changeSummary": {
+          "type": "string",
+          "x-ms-summary": "Resumen del cambio"
+        },
+        "requestedBy": {
+          "type": "string",
+          "x-ms-summary": "Solicitado por",
+          "x-ms-visibility": "advanced"
+        },
+        "callbackUrl": {
+          "type": "string",
+          "x-ms-summary": "URL de aviso",
+          "x-ms-visibility": "advanced"
+        }
+      }
+    },
     "Job": {
       "type": "object",
       "properties": {
@@ -492,6 +643,11 @@
         "file": {
           "type": "object",
           "properties": {
+            "source": {
+              "type": "string",
+              "x-ms-summary": "Origen",
+              "description": "SharePoint o SharedFolder (carpeta compartida)."
+            },
             "name": {
               "type": "string",
               "x-ms-summary": "Archivo"
@@ -507,10 +663,12 @@
             },
             "webUrl": {
               "type": "string",
-              "x-ms-summary": "URL del archivo"
+              "x-ms-summary": "URL del archivo",
+              "x-nullable": true
             },
             "itemId": {
-              "type": "string"
+              "type": "string",
+              "x-nullable": true
             }
           }
         },
@@ -539,6 +697,25 @@
               "type": "string",
               "x-ms-summary": "Código iframe",
               "x-nullable": true
+            },
+            "duplicateCreated": {
+              "type": "boolean",
+              "x-ms-summary": "Duplicado creado",
+              "description": "true si ya existía un informe con el mismo nombre en el área y la importación desde SharePoint creó otro junto a él."
+            },
+            "existingReportIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "x-ms-summary": "Informes que ya existían",
+              "description": "IDs de los informes con el mismo nombre que ya había en el área antes de esta publicación."
+            },
+            "notice": {
+              "type": "string",
+              "x-ms-summary": "Aviso",
+              "x-nullable": true,
+              "description": "Aviso cuando ya existía un informe con el mismo nombre: duplicado creado (SharePoint) o informe reemplazado (carpeta compartida)."
             }
           },
           "x-nullable": true

@@ -38,7 +38,7 @@ def buildSystem(files, delay=0.02, maxParallel=3, maxParallelLarge=1, failFor=()
     policy = PublicationPolicy(allowedReportNames=allowed, largeFileThresholdBytes=1000)
     publish = PublishReportUseCase(publisher, MemoryRegistry(), policy, WORKSPACE,
                                       folderService=FakeFolderService())
-    process = ProcessPublicationJobUseCase(store, repository, publish, tempDir(), observers or [])
+    process = ProcessPublicationJobUseCase(store, repository, publish, observers or [])
     dispatcher = JobDispatcher(process, policy, maxParallel, maxParallelLarge)
     submit = SubmitPublicationUseCase(repository, store, policy, dispatcher, WORKSPACE)
     return submit, store, dispatcher, publisher, repository

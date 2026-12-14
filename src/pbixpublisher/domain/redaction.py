@@ -1,8 +1,8 @@
 """Oculta secretos temporales en mensajes de error y logs.
 
 Algunas excepciones de red (requests/urllib3) incluyen la URL completa de la solicitud, y ciertas URLs
-llevan credenciales en la cadena de consulta: la firma SAS de la carga a Azure Blob (sig=) o el enlace
-de descarga pre-autenticado de SharePoint (tempauth=). Esos mensajes terminan en el log del servicio,
+llevan credenciales en la cadena de consulta, como el enlace de descarga pre-autenticado de
+SharePoint (tempauth=) o una firma (sig=). Esos mensajes terminan en el log del servicio,
 en el resultado del trabajo y en la lista de historial de SharePoint, así que se limpian antes.
 """
 from __future__ import annotations

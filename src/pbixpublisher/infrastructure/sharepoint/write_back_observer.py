@@ -1,11 +1,13 @@
 """Escribe el estado y el resultado del trabajo en las columnas del propio archivo de SharePoint,
-para que el autor vea el avance sin consultar la API."""
+para que el autor vea el avance sin consultar la API.
+
+Solo aplica a los archivos de SharePoint: los de la carpeta compartida no tienen columnas donde escribir."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Callable
 
-from ...domain.models import JobStatus, PublicationJob, PublicLinkResult, SourceFile
+from ...domain.models import JobStatus, PublicationJob, PublicLinkResult, SourceFile, SourceKind
 from ...domain.ports import IJobObserver, IPublicLinkObserver
 from ..http.authorized_http_client import AuthorizedHttpClient
 from .columns import LibraryColumns
@@ -56,5 +58,7 @@ class SharePointWriteBackObserver(IJobObserver, IPublicLinkObserver):
         })
 
     def _patch(self, source: SourceFile, values: dict) -> None:
+        if source.kind != SourceKind.SHAREPOINT:
+            return
         self.graphClient.request("PATCH", f"/drives/{source.driveId}/items/{source.itemId}/listItem/fields",
                                  json=values)

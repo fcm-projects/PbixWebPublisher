@@ -90,7 +90,7 @@ class CommandTests(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         data = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
         data["auth"]["clientId"] = "cccccccc-3333-4333-8333-333333333333"
-        data["jobs"].update(databasePath=str(self.dir / "jobs.db"), workDir=str(self.dir / "work"),
+        data["jobs"].update(databasePath=str(self.dir / "jobs.db"),
                             lockFile=str(self.dir / "api.lock"))
         self.configPath = self.dir / "config.json"
         self.configPath.write_text(json.dumps(data), encoding="utf-8")

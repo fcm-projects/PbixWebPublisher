@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from ..domain.errors import InvalidRequestError
-from ..domain.models import FileReference, PublicationJob, PublicationRequest, PublicEmbedLink, PublicLinkResult
+from ..domain.models import FileReference, PublicationJob, PublicationRequest, PublicEmbedLink, PublicLinkResult, SourceKind
 
 
 class FileReferenceModel(BaseModel):
@@ -22,7 +22,7 @@ class FileReferenceModel(BaseModel):
 
 
 class PublicationRequestModel(BaseModel):
-    """Solicitud de publicación de un .pbix de SharePoint en el área de trabajo central."""
+    """Solicitud de importación de un .pbix de SharePoint en el área de trabajo central."""
     model_config = {"json_schema_extra": {"examples": [
         {"file": {"filePath": "Finanzas/Informe de prueba.pbix"}, "changeSummary": "Nueva medida de margen"}]}}
 
@@ -40,7 +40,7 @@ class PublicationRequestModel(BaseModel):
             raise InvalidRequestError(
                 "makePublic no se admite: esta operación solo publica en el área de trabajo. "
                 "Para generar el enlace público, use POST /api/v1/public-links con el mismo archivo "
-                "cuando la publicación termine."
+                "cuando la importación termine."
             )
         return PublicationRequest(
             reference=FileReference(**self.file.model_dump()),
@@ -51,13 +51,37 @@ class PublicationRequestModel(BaseModel):
         )
 
 
+class SharedFolderUploadRequestModel(BaseModel):
+    """Solicitud de subida de un .pbix de la carpeta compartida del servidor al área de trabajo central."""
+    model_config = {"json_schema_extra": {"examples": [
+        {"filePath": "Comercial/Ventas.pbix", "changeSummary": "Nueva medida de margen"}]}}
+
+    filePath: str = Field(min_length=1, max_length=400,
+                          description="Ruta dentro de la carpeta compartida: carpeta del área, subcarpetas y archivo, "
+                                      "p. ej. 'Comercial/Ventas.pbix'.")
+    changeSummary: str | None = Field(None, max_length=1000, description="Resumen del cambio; queda en el historial.")
+    requestedBy: str | None = Field(None, max_length=200, description="Usuario que solicita; si se omite, la identidad del token.")
+    callbackUrl: str | None = Field(None, description="URL HTTPS a la que se avisará al terminar (host permitido).")
+
+    def toDomain(self, defaultRequester: str) -> PublicationRequest:
+        return PublicationRequest(
+            reference=FileReference(),
+            sharedFolderPath=self.filePath,
+            changeSummary=self.changeSummary,
+            requestedBy=self.requestedBy or defaultRequester,
+            callbackUrl=self.callbackUrl,
+        )
+
+
 class JobFileModel(BaseModel):
     """Archivo de origen del trabajo."""
+    source: str = Field(description="Origen: SharePoint (importación desde la biblioteca) o SharedFolder (subida desde "
+                                    "la carpeta compartida).")
     name: str = Field(description="Nombre del archivo, con extensión.")
-    folder: str | None = Field(None, description="Carpeta del área (SharePoint y Power BI).")
+    folder: str | None = Field(None, description="Carpeta del área (origen y Power BI).")
     sizeMb: float = Field(description="Tamaño en MB, con dos decimales.")
-    webUrl: str = Field(description="Dirección del archivo en SharePoint.")
-    itemId: str = Field(description="ID del archivo en Microsoft Graph.")
+    webUrl: str | None = Field(description="Dirección del archivo en SharePoint; vacío en la carpeta compartida.")
+    itemId: str | None = Field(description="ID del archivo en Microsoft Graph; vacío en la carpeta compartida.")
 
 
 class JobResultModel(BaseModel):
@@ -67,6 +91,13 @@ class JobResultModel(BaseModel):
     reportWebUrl: str | None = Field(description="Dirección interna del informe en Power BI.")
     publicUrl: str | None = Field(None, description="Enlace público vigente, si el informe ya tenía uno (se genera con /public-links).")
     iframeHtml: str | None = Field(description="Código para insertar, junto con publicUrl.")
+    duplicateCreated: bool = Field(False, description="true si ya existía un informe con el mismo nombre en el área "
+                                                      "y la importación desde SharePoint creó otro junto a él (duplicado).")
+    existingReportIds: list[str] = Field(default_factory=list,
+                                         description="IDs de los informes con el mismo nombre que ya había en el área "
+                                                     "antes de esta publicación (vacío si era nuevo).")
+    notice: str | None = Field(None, description="Aviso en español cuando ya existía un informe con el mismo nombre: "
+                                                 "duplicado creado (SharePoint) o informe reemplazado (carpeta compartida).")
 
 
 class JobErrorModel(BaseModel):
@@ -135,15 +166,23 @@ def toJobModel(job: PublicationJob, isDuplicate: bool = False, baseUrl: str = ""
         attempts=job.attempts,
         workspaceId=job.targetWorkspaceId,
         requestedBy=job.request.requestedBy,
-        file=JobFileModel(name=job.sourceFile.fileName, folder=job.sourceFile.areaFolder, sizeMb=round(job.sourceFile.sizeMb, 2),
-                          webUrl=job.sourceFile.webUrl, itemId=job.sourceFile.itemId),
+        file=toJobFileModel(job),
         result=JobResultModel(
             reportId=job.reportId, reportName=job.reportName, reportWebUrl=job.reportWebUrl,
-            publicUrl=job.publicUrl, iframeHtml=job.iframeHtml,
+            publicUrl=job.publicUrl, iframeHtml=job.iframeHtml, duplicateCreated=job.duplicateCreated,
+            existingReportIds=job.existingReportIds, notice=job.notice,
         ) if job.reportId else None,
         error=JobErrorModel(code=job.errorCode, message=job.errorMessage) if job.errorCode else None,
         links=JobLinksModel(self=selfUrl, operation=f"{selfUrl}/operation"),
     )
+
+
+def toJobFileModel(job: PublicationJob) -> JobFileModel:
+    source = job.sourceFile
+    isSharePoint = source.kind == SourceKind.SHAREPOINT
+    return JobFileModel(source=source.kind.value, name=source.fileName, folder=source.areaFolder,
+                        sizeMb=round(source.sizeMb, 2), webUrl=source.webUrl if isSharePoint else None,
+                        itemId=source.itemId if isSharePoint else None)
 
 
 class PublicLinkRequestModel(BaseModel):

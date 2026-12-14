@@ -15,9 +15,11 @@ Contrato de la API REST: operaciones, campos, respuestas, errores, configuració
 
 - **Un solo área de trabajo:** todos los informes se publican en el área central (`workspaceId`, obligatorio). La API rechaza cualquier otra.
 - **Una carpeta por área:** cada área guarda sus `.pbix` en su carpeta de la biblioteca (`<Biblioteca>/<Área>/`, por ejemplo `Comercial` o `Finanzas`). La API publica el informe en una carpeta con el mismo nombre dentro del área de trabajo y la crea la primera vez.
-- **Subcarpetas:** si hay subcarpetas dentro de la carpeta del área, el destino sigue siendo la carpeta de primer nivel.
+- **Subcarpetas:** con `sharepoint.mirrorSubfolders` en `true`, las subcarpetas que haya dentro de la carpeta del área se replican en Power BI (por ejemplo `Comercial/Operaciones Comerciales`) y se crean la primera vez; un nombre con caracteres que Power BI no admite (`" * : < > ? / \ |`) se rechaza. Si el informe ya existía en la misma área, la nueva versión va a la carpeta donde ya estaba. Con `false`, el destino es siempre la carpeta de primer nivel.
 - **Raíz de la biblioteca:** un archivo en la raíz se rechaza (`PolicyViolation`).
-- **Nombres únicos:** si el nombre del informe ya existe en otra carpeta, la publicación se rechaza para no sobrescribir el informe de otra área. En la misma carpeta, el informe se reemplaza conservando su ID y su enlace público.
+- **Nombres únicos:** si el nombre del informe ya existe en otra área, la publicación se rechaza para no mezclar informes de áreas distintas.
+- **Dos modos de publicación:** desde **SharePoint** (`POST /sharepoint-imports`), Power BI importa el archivo de la biblioteca y cada importación crea un informe nuevo; desde la **carpeta compartida** del servidor (`POST /shared-folder-uploads`), el servicio sube el archivo y **reemplaza** el informe con el mismo nombre, conservando su ID y su enlace público. La carpeta compartida sigue la misma estructura de áreas y subcarpetas; un archivo en su raíz también se rechaza.
+- **Duplicados en Power BI:** si un informe ya tiene duplicados (por ejemplo, creados desde SharePoint), la subida desde la carpeta se rechaza con `PolicyViolation` porque Power BI no sabe cuál reemplazar. Un mismo informe debe publicarse siempre de la misma forma.
 
 ## 2. Operaciones
 
@@ -25,18 +27,22 @@ Base: `/api/v1`.
 
 | Método y ruta | Operación del conector | Uso | Respuesta |
 |---|---|---|---|
-| `POST /publications` | `SubmitPublication` | Publicar en el área de trabajo (no crea enlaces) | **202** + `Location` + `Retry-After` |
+| `POST /sharepoint-imports` | `SubmitSharePointImport` | Publicar un archivo de SharePoint: Power BI lo importa (no crea enlaces) | **202** + `Location` + `Retry-After` |
+| `POST /shared-folder-uploads` | `SubmitSharedFolderUpload` | Publicar un archivo de la carpeta compartida: lo sube y reemplaza (no crea enlaces) | **202** + `Location` + `Retry-After` |
 | `GET /publications/{jobId}/operation` | `GetPublicationOperation` | Esperar el resultado (patrón asíncrono) | **202** mientras está en cola o en proceso; **200** al terminar |
 | `GET /publications/{jobId}` | `GetPublication` | Consultar el estado | **200** siempre |
 | `GET /publications?status=&limit=` | `ListPublications` | Listar publicaciones recientes | 200 |
-| `POST /public-links` | `CreatePublicLink` | Generar o reutilizar el enlace público de un archivo ya publicado | **200** |
+| `POST /public-links` | `CreatePublicLink` | Generar o reutilizar el enlace público de un archivo de SharePoint ya publicado | **200** |
+| `POST /public-links/{reportId}` | `CreateReportPublicLink` | Igual, identificando el informe por su ID (lo publicado desde la carpeta compartida) | **200** |
 | `GET /public-links/{reportId}` | `GetPublicLink` | Consultar el enlace registrado de un informe | 200 / 404 |
 | `GET /health` | `GetHealth` | Estado del servicio y de sus sesiones (sin autenticación) | 200 |
 
 ### 2.1 Solicitar una publicación
 
+**Desde SharePoint** (`SubmitSharePointImport`):
+
 ```json
-POST /api/v1/publications
+POST /api/v1/sharepoint-imports
 {
   "file": { "listItemId": 128 },
   "changeSummary": "Se agregó la medida de margen",
@@ -55,15 +61,33 @@ POST /api/v1/publications
 | `callbackUrl` | No | URL HTTPS a la que se avisa al terminar (solo hosts de `api.allowedCallbackHosts`). |
 | `workspaceId` | No | Si se envía, debe ser el área central. Lo recomendable es omitirlo. |
 
+**Desde la carpeta compartida** (`SubmitSharedFolderUpload`). Requiere `sharedFolder.path` configurado:
+
+```json
+POST /api/v1/shared-folder-uploads
+{
+  "filePath": "Comercial/Ventas.pbix",
+  "changeSummary": "Se agregó la medida de margen"
+}
+```
+
+| Campo | Obligatorio | Descripción |
+|---|---|---|
+| `filePath` | Sí | Ruta dentro de la carpeta compartida (con `/` o `\`): carpeta del área, subcarpetas y archivo. Solo rutas relativas: se rechazan unidades (`C:`), `..`, `:` y rutas dentro de `Papelera`. |
+| `changeSummary`, `requestedBy`, `callbackUrl` | No | Igual que desde SharePoint. |
+
+Si la copia del archivo aún no termina, el trabajo espera (hasta 60 min) a que nadie lo tenga abierto y deje de cambiar. Al publicarse con éxito, el archivo pasa a `Papelera\<Área>\…` con el prefijo `añomesdiahoraminutosegundo_` (configurable con `sharedFolder.deleteAfterPublish` y `trashRetentionDays`). Si falla, se conserva donde estaba.
+
 ### 2.2 Respuesta de una publicación
 
 ```json
 {
   "jobId": "5f0c...", "status": "Succeeded", "isFinal": true, "isDuplicate": false,
   "workspaceId": "a1b2...", "requestedBy": "ana@contoso.com",
-  "file": { "name": "Ventas.pbix", "folder": "Comercial", "sizeMb": 312.4, "webUrl": "https://...", "itemId": "01AB..." },
+  "file": { "source": "SharePoint", "name": "Ventas.pbix", "folder": "Comercial", "sizeMb": 312.4, "webUrl": "https://...", "itemId": "01AB..." },
   "result": { "reportId": "...", "reportName": "Ventas", "reportWebUrl": "https://app.powerbi.com/...",
-              "publicUrl": null, "iframeHtml": null },
+              "publicUrl": null, "iframeHtml": null,
+              "duplicateCreated": false, "existingReportIds": [], "notice": null },
   "error": null,
   "links": { "self": ".../publications/5f0c...", "operation": ".../publications/5f0c.../operation" }
 }
@@ -73,8 +97,10 @@ POST /api/v1/publications
 
 <p align="center"><img src="img/estados.png" alt="Estados de un trabajo" width="90%"></p>
 
-- **Duplicados:** si se envía de nuevo la misma versión de un archivo mientras su trabajo está activo, la API devuelve ese mismo trabajo con `isDuplicate: true`.
-- `result.publicUrl` solo informa el enlace vigente si el informe ya tenía uno (la republicación conserva el ID del informe y, por lo tanto, el enlace).
+- **Solicitudes repetidas:** si se envía de nuevo la misma versión de un archivo (o, en la carpeta compartida, la misma ruta) mientras su trabajo está activo, la API devuelve ese mismo trabajo con `isDuplicate: true`.
+- `file.source` indica el modo: `SharePoint` o `SharedFolder`; en este último, `webUrl` e `itemId` llegan en `null`.
+- `result.publicUrl` informa el enlace vigente del informe publicado, si tiene uno: al reemplazar desde la carpeta compartida, el informe conserva su enlace; al importar desde SharePoint, el informe nuevo todavía no tiene enlace.
+- **Informe que ya existía:** `result.existingReportIds` lista los informes con el mismo nombre que ya había en el área antes de publicar. Si la importación desde SharePoint creó otro junto a ellos, `result.duplicateCreated` llega en `true` y `result.notice` lo explica, por ejemplo: *«Ya existía un informe llamado 'Ventas' en esta área (ID …). La importación desde SharePoint creó uno nuevo, con otro ID, junto al anterior…»*. Al reemplazar desde la carpeta compartida, `duplicateCreated` es `false` y `notice` indica que se reemplazó el informe. Si el informe era nuevo: lista vacía y `notice` en `null`.
 - **Espera:** `Retry-After` indica los segundos antes de volver a consultar (`tuning.retryAfterSeconds`, o `largeRetryAfterSeconds` para archivos de 1 GB o más).
 
 ### 2.3 Enlace público
@@ -92,7 +118,9 @@ POST /api/v1/public-links
 }
 ```
 
-Requisitos: el archivo debe haberse publicado antes (la columna *ID del informe* tiene valor), `policy.publicLinksEnabled` en `true`, el nombre del informe en `policy.allowedReportNames` y `portalRecipe.enabled` en `true`. Si el informe ya tiene enlace, se devuelve el mismo con `isNewLink: false`. La API escribe el enlace en la columna *Enlace público* del archivo y lo registra en la lista de enlaces.
+Para lo publicado desde la carpeta compartida, que no tiene columna en SharePoint, se usa el ID del informe del resultado del trabajo: `POST /api/v1/public-links/{reportId}` (`CreateReportPublicLink`, sin cuerpo), con la misma respuesta.
+
+Requisitos: el archivo debe haberse publicado antes (la columna *ID del informe* tiene valor, o se conoce el ID del informe), `policy.publicLinksEnabled` en `true`, el nombre del informe en `policy.allowedReportNames` y `portalRecipe.enabled` en `true`. Si el informe ya tiene enlace, se devuelve el mismo con `isNewLink: false`. La API escribe el enlace en la columna *Enlace público* del archivo y lo registra en la lista de enlaces.
 
 **Enlaces eliminados o desactivados en Power BI:** antes de reutilizar un enlace registrado, la API confirma con una consulta de solo lectura (`portalRecipe.linkCheck`) que siga activo. Si alguien lo eliminó en *Administrar códigos para insertar*, genera uno nuevo, actualiza el registro y el archivo y responde `isNewLink: true` con el enlace anterior en `replacedUrl`. `GET /public-links/{reportId}` responde 404 `PublicLinkNotFound` mientras el enlace registrado no exista en Power BI. Si la verificación no puede hacerse, se conserva el enlace registrado y queda un aviso en el log.
 
@@ -103,9 +131,9 @@ GET /api/v1/health
 {
   "status": "ok", "version": "1.0.0", "pendingJobs": 0, "jobsByStatus": { "Succeeded": 2 },
   "sessions": [
-    { "name": "principal", "description": "Publicación, SharePoint y Fabric (cuenta de servicio)",
+    { "name": "principal", "description": "SharePoint, Fabric y API de Power BI (cuenta de servicio)",
       "status": "ok", "loginCommand": "login", "message": null },
-    { "name": "portal", "description": "Enlaces públicos (receta del portal)",
+    { "name": "portal", "description": "Publicación desde SharePoint y enlaces públicos (portal)",
       "status": "ok", "loginCommand": "login --portal", "message": null }
   ]
 }
@@ -122,11 +150,11 @@ Todas las respuestas de error tienen la forma `{ "error": { "code": "...", "mess
 
 | HTTP | Código | Causa |
 |---|---|---|
-| 400 | `InvalidRequest` / `Configuration` | Falta la referencia del archivo o es inconsistente; se envió `makePublic: true` (el enlace se pide con `POST /public-links`) |
+| 400 | `InvalidRequest` / `Configuration` | Falta la referencia del archivo o es inconsistente; se envió `makePublic: true` (el enlace se pide con `POST /public-links`); en la carpeta compartida, la ruta no es relativa, sale de la carpeta o apunta a la Papelera, o la carpeta no está configurada o no existe |
 | 401 / 403 | `Unauthorized` | Credencial inválida o ausente; falta el permiso `Publications.Submit` |
 | 403 | `IpNotAllowed` | La IP de origen no está autorizada (`api.allowedClientIps`) |
 | 404 | `SourceNotFound` / `JobNotFound` / `PublicLinkNotFound` | El archivo, el trabajo o el enlace no existe |
-| 422 | `PolicyViolation` | No es `.pbix`, está vacío, supera `policy.maxSizeMb`, está en la raíz, el nombre existe en otra carpeta o se indicó otra área de trabajo; para enlaces: archivo sin publicar, fuera de la lista blanca o publicación web deshabilitada |
+| 422 | `PolicyViolation` | No es `.pbix`, está vacío, supera `policy.maxSizeMb`, está en la raíz, el nombre existe en otra carpeta, se indicó otra área de trabajo o (carpeta compartida) el informe tiene duplicados en Power BI; para enlaces: archivo sin publicar, fuera de la lista blanca o publicación web deshabilitada |
 | 422 | *(sin código)* | Falta un campo obligatorio; FastAPI responde con el formato `detail` |
 | 502 | `ExternalService` / `EmbedCode` | Error de SharePoint o Power BI; falló la receta del portal |
 | 503 | `PublicLinksUnavailable` | El servicio de enlaces públicos no está configurado |
@@ -151,13 +179,14 @@ Un trabajo que termina en `Failed` trae el código y el mensaje en `error` (por 
 - **Bloqueo por modelo:** nunca se importan a la vez dos versiones del mismo informe.
 - **Persistencia:** los trabajos se guardan en SQLite (`jobs.databasePath`); al reiniciar el servicio, los pendientes se reencolan. Los terminados se depuran tras `jobs.retentionDays`.
 - **Instancia única:** `serve` no inicia si ya hay otra instancia en el equipo (código de salida 3).
-- **Archivos grandes:** menos de 1 GB por envío multipart; 1 GB o más por ubicación temporal de carga y bloques (requiere área de trabajo PPU o Premium).
-- **El archivo nunca pasa por el cliente:** la solicitud lleva solo la referencia y la API lo descarga de SharePoint. Así se evita el límite de tamaño de mensaje de Power Automate.
+- **Importación desde SharePoint:** el servicio indica a Power BI el sitio, la biblioteca y el elemento del archivo, y Power BI lo toma directamente de SharePoint (misma operación que *Importar > Informe > SharePoint* del portal). Cada importación crea un informe nuevo. 1,8 GB en 2 min 22 s.
+- **Subida desde la carpeta compartida:** API oficial *Imports* con `nameConflict=CreateOrOverwrite`, que reemplaza el informe y conserva su ID. Menos de 1 GB: envío multipart directo al clúster del inquilino. 1 GB o más: `createTemporaryUploadLocation`, bloques de 2 MB enviados de a 20 en paralelo (como el portal) e importación con `fileUrl`. 1840 MB en 4,6 min.
+- **El archivo nunca pasa por el cliente:** la solicitud lleva solo la referencia (ID de SharePoint o ruta en la carpeta compartida). Así se evita el límite de tamaño de mensaje de Power Automate.
 
 ## 6. Seguridad
 
 - Filtro de IP de origen con `api.allowedClientIps` (IP sueltas y rangos CIDR, IPv4 e IPv6; lista vacía = sin restricción). `127.0.0.1`, `::1` y las IP del propio servidor siempre se permiten y se detectan solas. La lista se relee sin reiniciar. La IP evaluada es la de la conexión real: no se confía en `X-Forwarded-For`.
-- Los mensajes de error, el historial y el log ocultan credenciales temporales (firmas SAS de Azure Blob, `tempauth` de SharePoint), tokens y encabezados `Authorization`.
+- Los mensajes de error, el historial y el log ocultan credenciales temporales (`tempauth` de SharePoint, firmas `sig=`), tokens y encabezados `Authorization`.
 - Callbacks solo a hosts HTTPS de `api.allowedCallbackHosts`.
 - Enlaces públicos solo por `POST /public-links`, con `policy.publicLinksEnabled` (desactivado por defecto) y lista blanca.
 - La publicación no configura conexiones del modelo (puerta de enlace, credenciales de orígenes, actualización programada).
@@ -176,7 +205,6 @@ Se ejecutan con `python -m pbixpublisher --config config.json <comando>` (o la f
 | `portal-probe --report-id ID [--client-id ALIAS]` | Diagnóstico de solo lectura: verifica si el portal acepta el token de un cliente |
 | `check-file --list-item-id N` · `--file-path RUTA` | Verifica que un archivo se pueda localizar y sea publicable, sin publicar |
 | `jobs --limit N` | Lista trabajos recientes desde la base local |
-| `publish <ruta.pbix> --folder NOMBRE` | Prueba directa de la importación en una carpeta del área central |
 | `public-link --list-item-id N` | Genera o reutiliza el enlace público de un archivo ya publicado |
 | `user set --user NOMBRE [--generate]` · `user remove --user NOMBRE` · `user list` | Administra los usuarios Basic, sin reiniciar la API |
 | `hash-password --user NOMBRE` | Genera el hash de una contraseña para la variable de entorno (alternativa al archivo) |
@@ -220,11 +248,12 @@ Todo lo que tiende a cambiar vive en `config.json`; `config.example.json` lo tra
 | `auth` | `tenantId`, `clientId`, `importAuthMode`, `delegatedUsername`, `tokenCachePath` | Registro de aplicación y cuenta de servicio |
 | `api` | `host`, `port`, `publicBaseUrl`, `allowedClientIps`, `sslCertFile`, `sslKeyFile`, `enableDocs`, `allowedCallbackHosts` | Red, HTTPS, portal y callbacks |
 | `api.authentication` | `mode`, `basicUsersFile`, `audiences`, `requiredPermission`, `allowedClientIds`, `apiKeyEnvVar` | Autenticación de entrada |
-| `jobs` | `databasePath`, `workDir`, `maxParallelUploads`, `maxParallelLargeUploads`, `retentionDays` | Cola de trabajos |
+| `jobs` | `databasePath`, `maxParallelUploads`, `maxParallelLargeUploads`, `retentionDays` | Cola de trabajos |
 | `logging` | `file`, `maxMb`, `backupCount`, `level` | Log con rotación (`"file": ""` deja solo la consola) |
 | `tuning` | `httpTimeoutSeconds`, `httpMaxRetries`, `importPollSeconds`, `importTimeoutMinutes`, `largeFileThresholdMb`, `retryAfterSeconds`, `largeRetryAfterSeconds`, `sessionCheckCacheSeconds` | Tiempos y reintentos |
-| `sharepoint` | `siteUrl`, `libraryName`, `columns`, `writeBack`, `embedRegistryListName`, `historyListName`, `texts` | Biblioteca, columnas, listas y textos |
+| `sharepoint` | `siteUrl`, `libraryName`, `columns`, `writeBack`, `embedRegistryListName`, `historyListName`, `texts`, `mirrorSubfolders` | Biblioteca, columnas, listas y textos |
 | `policy` | `maxSizeMb`, `publicLinksEnabled`, `allowedReportNames` | Reglas de negocio |
+| `sharedFolder` | `path` (vacío = desactivado), `deleteAfterPublish` (por omisión `true`), `trashRetentionDays` (por omisión `90`) | Carpeta compartida y su Papelera |
 | `portalRecipe` | `enabled`, `auth.clientId`, `portalVersion`, `portalVersionFallback`, `portalVersionSource`, `publicLink`, `linkCheck`, `steps`, `staticHeaders` | Receta de «Publicar en la web» |
 
 | Qué puede cambiar | Dónde | Cuándo cambiarlo |
@@ -235,12 +264,13 @@ Todo lo que tiende a cambiar vive en `config.json`; `config.example.json` lo tra
 | Formato del enlace público e iframe | `portalRecipe.publicLink`, `clusterNumber` | Si cambia el formato de `app.powerbi.com/view?r=` o el tamaño deseado del iframe |
 | Tiempos, reintentos, umbral de archivo grande | `tuning` | Si cambian los límites de Power BI o la red |
 | Estados y mensajes escritos en SharePoint | `sharepoint.texts` | Cambio de redacción (actualiza también los flujos que filtren por estado) |
+| Ubicación de la carpeta compartida y días de la Papelera | `sharedFolder` | Si se mueve la carpeta (otra unidad o ruta de red) o cambia la conservación |
 
 **Se mantiene en código, a propósito:** las URL de las API oficiales (Power BI, Microsoft Graph, Fabric), documentadas y versionadas por Microsoft, cada una aislada en su módulo (`powerbi/`, `sharepoint/`, `fabric/`).
 
 ## 10. Token para la receta del portal
 
-«Publicar en la web» no tiene una API oficial: la API usa la secuencia de llamadas del portal (`snapshots/embed`), aislada y configurable en `portalRecipe`. Esos endpoints responden **401** a los tokens del registro de aplicación propio; solo aceptan tokens de clientes públicos de Microsoft. Por eso, solo el paso del portal usa la sesión de un cliente oficial, configurado en `portalRecipe.auth.clientId`, con la misma cuenta de servicio:
+«Publicar en la web» y la importación desde SharePoint no tienen una API oficial: la API usa las llamadas del portal (`snapshots/embed` para el enlace; `providers/pbi/configureWithUrl` y `content/providers/7/configuration` para la publicación). Esos endpoints responden **401** a los tokens del registro de aplicación propio; solo aceptan tokens de clientes públicos de Microsoft. Por eso, la publicación y el enlace usan la sesión de un cliente oficial, configurado en `portalRecipe.auth.clientId`, con la misma cuenta de servicio:
 
 | Alias | Cliente |
 |---|---|
@@ -253,7 +283,7 @@ Todo lo que tiende a cambiar vive en `config.json`; `config.example.json` lo tra
 3. Si la sesión vence, la API responde `ServiceNotAuthenticated` indicando `login --portal`.
 
 > [!WARNING]
-> **Riesgos:** es un uso **no soportado** por Microsoft; el cliente o su aceptación pueden cambiar sin aviso. Si deja de funcionar, la publicación no se afecta: solo el enlace responde 502 `EmbedCode`. El token tiene los permisos de la cuenta de servicio en Power BI: protege `.cache` y limita la cuenta al área central. Las políticas de acceso condicional pueden bloquear el inicio de sesión por código de dispositivo de algunos clientes (el diagnóstico muestra el error `AADSTS…`). La versión del portal (`options.version`) se detecta sola desde la página pública del visor y se guarda 12 horas.
+> **Riesgos:** es un uso **no soportado** por Microsoft; el cliente o su aceptación pueden cambiar sin aviso. Si deja de funcionar, se detienen la publicación (el trabajo termina en `Failed` con `ImportFailed`) y el enlace (502 `EmbedCode`). El token tiene los permisos de la cuenta de servicio en Power BI: protege `.cache` y limita la cuenta al área central. Las políticas de acceso condicional pueden bloquear el inicio de sesión por código de dispositivo de algunos clientes (el diagnóstico muestra el error `AADSTS…`). La versión del portal (`options.version`) se detecta sola desde la página pública del visor y se guarda 12 horas.
 
 La API de carpetas de Fabric está en versión preliminar: valida la creación de carpetas y la importación en carpeta en tu área de trabajo antes de producción.
 
@@ -276,7 +306,7 @@ $env:PYTHONPATH = "src;tests"
 python -m unittest discover -s tests -v
 ```
 
-La suite no llama a servicios reales. `tests/test_end_to_end.py` levanta la API completa contra un simulador que responde con las formas observadas en Power BI, SharePoint y el portal: publicar, reutilizar y consultar enlaces, republicar conservando el ID, rechazos, fallos del portal, solicitudes simultáneas y enlaces eliminados en Power BI.
+La suite no llama a servicios reales. `tests/test_end_to_end.py` levanta la API completa contra un simulador que responde con las formas observadas en Power BI, SharePoint y el portal: publicar, reutilizar y consultar enlaces, rechazos, fallos del portal, solicitudes simultáneas y enlaces eliminados en Power BI. `tests/test_shared_folder.py` cubre la carpeta compartida: espera de la copia, reemplazo con el mismo ID, subida por bloques en paralelo y Papelera. La prueba de republicar desde SharePoint conservando el ID queda omitida hasta la versión 2.
 
 ---
 

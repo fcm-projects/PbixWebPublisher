@@ -37,7 +37,6 @@ class ApiSettings:
 @dataclass(frozen=True)
 class JobSettings:
     databasePath: Path
-    workDir: Path
     lockFile: Path
     maxParallelUploads: int
     maxParallelLargeUploads: int
@@ -53,6 +52,40 @@ class SharePointSettings:
     embedRegistryListName: str | None
     historyListName: str | None
     texts: dict = field(default_factory=dict)   # textos escritos en SharePoint (ver infrastructure/sharepoint/texts.py)
+    mirrorSubfolders: bool = False              # replica en Power BI las subcarpetas bajo la carpeta del área
+
+
+@dataclass(frozen=True)
+class SharedFolderSettings:
+    """Carpeta compartida del servidor (modo carpeta compartida). Sin path, el modo queda desactivado.
+
+    path:               carpeta local del servidor que TI comparte en la red; dentro, una carpeta por área.
+    deleteAfterPublish: después de publicar con éxito, mueve el archivo a la carpeta Papelera (los fallidos se
+                        conservan donde están).
+    trashRetentionDays: días que se conservan los archivos en la Papelera antes de borrarse solos."""
+    path: Path | None = None
+    deleteAfterPublish: bool = True
+    trashRetentionDays: int = 90
+
+    @property
+    def enabled(self) -> bool:
+        return self.path is not None
+
+
+def parseSharedFolderSettings(data: dict | None, resolve) -> SharedFolderSettings:
+    data = data or {}
+    unknown = sorted(set(data) - {"path", "deleteAfterPublish", "trashRetentionDays"})
+    if unknown:
+        raise ValueError(f"sharedFolder no reconoce: {', '.join(unknown)}.")
+    path = str(data.get("path") or "").strip()
+    deleteAfterPublish = data.get("deleteAfterPublish", True)
+    if not isinstance(deleteAfterPublish, bool):
+        raise ValueError("sharedFolder.deleteAfterPublish debe ser true o false.")
+    retention = data.get("trashRetentionDays", 90)
+    if isinstance(retention, bool) or not isinstance(retention, int) or not 1 <= retention <= 3650:
+        raise ValueError("sharedFolder.trashRetentionDays debe ser un número entero de días entre 1 y 3650.")
+    return SharedFolderSettings(path=resolve(path) if path else None, deleteAfterPublish=deleteAfterPublish,
+                                trashRetentionDays=retention)
 
 
 @dataclass(frozen=True)
@@ -62,7 +95,7 @@ class TuningSettings:
     httpMaxRetries: int = 4                  # reintentos ante 429/5xx (el paso del portal usa siempre 1)
     importPollSeconds: float = 5.0           # cada cuánto se consulta el estado de una importación
     importTimeoutMinutes: int = 60           # espera máxima de una importación en Power BI
-    largeFileThresholdMb: int = 1024         # desde este tamaño: carga por bloques y carril de archivos grandes
+    largeFileThresholdMb: int = 1024         # desde este tamaño: carril de archivos grandes y Retry-After mayor
     retryAfterSeconds: int = 30              # Retry-After sugerido a Power Automate
     largeRetryAfterSeconds: int = 60         # Retry-After para archivos grandes
     sessionCheckCacheSeconds: int = 60       # vigencia del estado de sesiones en /health
@@ -133,6 +166,7 @@ class AppSettings:
     portalRecipeDefinition: dict | None = None     # receta tal como está en el JSON, aunque esté desactivada
     tuning: TuningSettings = field(default_factory=TuningSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
+    sharedFolder: SharedFolderSettings = field(default_factory=SharedFolderSettings)
 
 
 def loadSettings(path: str | Path) -> AppSettings:
@@ -228,6 +262,7 @@ def loadSettings(path: str | Path) -> AppSettings:
             writeBack=bool(sharePointData.get("writeBack", True)),
             embedRegistryListName=sharePointData.get("embedRegistryListName") or None,
             historyListName=sharePointData.get("historyListName") or None,
+            mirrorSubfolders=bool(sharePointData.get("mirrorSubfolders", False)),
             texts=textsData,
         ),
         api=ApiSettings(
@@ -253,7 +288,6 @@ def loadSettings(path: str | Path) -> AppSettings:
         ),
         jobs=JobSettings(
             databasePath=resolve(jobsData.get("databasePath", "data/jobs.db")),
-            workDir=resolve(jobsData.get("workDir", "data/work")),
             lockFile=resolve(jobsData.get("lockFile", "data/api.lock")),
             maxParallelUploads=int(jobsData.get("maxParallelUploads", 3)),
             maxParallelLargeUploads=int(jobsData.get("maxParallelLargeUploads", 1)),
@@ -263,4 +297,5 @@ def loadSettings(path: str | Path) -> AppSettings:
         portalRecipeDefinition=recipe or None,
         tuning=tuning,
         logging=parseLoggingSettings(data.get("logging"), resolve),
+        sharedFolder=parseSharedFolderSettings(data.get("sharedFolder"), resolve),
     )

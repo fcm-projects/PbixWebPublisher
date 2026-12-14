@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 from pbixpublisher.config import loadSettings
 from pbixpublisher.infrastructure.powerbi.embed_link_codec import decodePublicUrl
+from pbixpublisher.infrastructure.powerbi.sharepoint_import_publisher import CLUSTER_DISCOVERY_URL
 from pbixpublisher.main import Container
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +32,7 @@ GRAPH = "https://graph.microsoft.com/v1.0"
 POWER_BI = "https://api.powerbi.com/v1.0/myorg"
 FABRIC = "https://api.fabric.microsoft.com/v1"
 PORTAL = "https://wabi-south-central-us-redirect.analysis.windows.net"
+SITE_URL = "https://contoso.sharepoint.com/sites/BI"
 PORTAL_BUILD = "13.0.29001.77"
 ALLOWED_REPORT = "Prueba Publish Web"
 
@@ -55,6 +57,7 @@ class SimulatedMicrosoftCloud:
         self.linkItems: list[dict] = []           # lista "Enlaces Publicos Power BI"
         self.historyItems: list[dict] = []        # lista "Historial Publicaciones Power BI"
         self.importCount = 0
+        self.packages: dict[str, str] = {}       # paquete -> informe (importación desde SharePoint)
 
     @staticmethod
     def _file(itemId, name, folder, listItemId):
@@ -65,8 +68,6 @@ class SimulatedMicrosoftCloud:
 
     # ----------------------------------------------------------------- transporte
     def handle(self, method, url, params=None, json=None, data=None, headers=None, **kwargs):
-        if data is not None and hasattr(data, "read"):
-            data.read()  # consume el cuerpo por partes como lo haría la red
         with self.lock:
             self.calls.append((method, url))
             status, payload, content = self.route(method, url, params or {}, json, headers or {})
@@ -90,6 +91,10 @@ class SimulatedMicrosoftCloud:
             return self.powerBi(method, path.removeprefix("/v1.0/myorg"), query)
         if url.startswith(FABRIC):
             return self.fabric(method, path.removeprefix("/v1"), query, body)
+        if url == CLUSTER_DISCOVERY_URL:
+            return 200, {"FixedClusterUri": PORTAL + "/", "DynamicClusterUri": PORTAL + "/"}, None
+        if url.startswith(PORTAL + "/powerbi/"):  # importación desde SharePoint (API interna del portal)
+            return self.sharePointImport(method, path, query, body, headers)
         if url.startswith(PORTAL):
             return self.portal(method, path, body, headers)
         if url.startswith("https://app.powerbi.com/view"):  # página pública: publica la versión vigente
@@ -154,22 +159,6 @@ class SimulatedMicrosoftCloud:
 
     # --------------------------------------------------------------- Power BI
     def powerBi(self, method, path, query):
-        if method == "POST" and path == f"/groups/{WORKSPACE}/imports":
-            self.importCount += 1
-            name = query["datasetDisplayName"]
-            reportId = next((rid for rid, r in self.reports.items() if r["name"] == name), None)
-            if reportId is None:  # CreateOrOverwrite conserva el ID si el nombre ya existe
-                reportId = f"0000000{len(self.reports) + 1}-0000-4000-8000-000000000000"
-            self.reports[reportId] = {"name": name, "folderId": query.get("subfolderObjectId")}
-            self.lastImport = reportId
-            return 202, {"id": f"imp-{self.importCount}"}, None
-        if method == "GET" and path.startswith(f"/groups/{WORKSPACE}/imports/"):
-            reportId = self.lastImport
-            name = self.reports[reportId]["name"]
-            return 200, {"importState": "Succeeded",
-                         "reports": [{"id": reportId, "name": name,
-                                      "webUrl": f"https://app.powerbi.com/groups/{WORKSPACE}/reports/{reportId}"}],
-                         "datasets": [{"id": "ds-" + reportId[:8]}]}, None
         if method == "GET" and path.startswith(f"/groups/{WORKSPACE}/reports/"):
             reportId = path.rsplit("/", 1)[-1]
             report = self.reports.get(reportId)
@@ -178,6 +167,33 @@ class SimulatedMicrosoftCloud:
             return 200, {"id": reportId, "name": report["name"], "datasetId": "ds-" + reportId[:8],
                          "webUrl": f"https://app.powerbi.com/groups/{WORKSPACE}/reports/{reportId}"}, None
         raise AssertionError(f"Power BI inesperado: {method} {path}")
+
+    # ----------------------------------------------- importación desde SharePoint
+    def sharePointImport(self, method, path, query, body, headers):
+        assert headers.get("X-PowerBI-HostEnv") == "Power BI Web App"
+        assert "application/json" in headers.get("Accept", ""), "sin Accept el clúster responde en XML"
+        if method == "GET" and path == "/powerbi/metadata/groupmetadata/":
+            assert query["folderObjectId"] == WORKSPACE
+            subfolders = [{"id": str(100 + index), "objectId": folder["id"], "folderId": "2317776"}
+                          for index, folder in enumerate(self.folders)]
+            return 200, {"subfolders": subfolders, "reports": [], "models": [], "packages": []}, None
+        if method == "POST" and path == "/powerbi/providers/pbi/configureWithUrl":
+            assert (query["providerUrl"], query["listId"], query["storageProvider"]) == (SITE_URL, "list-lib", 3)
+            entry = self.files[int(query["documentId"])]
+            info = {"FolderObjectId": query["folderObjectId"], "DSID": "DS-EID", "Document": entry[0]["name"]}
+            return 200, json.dumps(info), None  # el portal la devuelve como cadena JSON
+        if method == "PUT" and path == "/powerbi/content/providers/7/configuration/":
+            info = body["dataAccessInfo"]
+            assert (info["isImportOperation"], info["ContentProviderIdOverride"], query["sourceType"]) == (True, 7, "Odsp")
+            folder = next(f["id"] for i, f in enumerate(self.folders) if str(100 + i) == query.get("subfolderId"))
+            self.importCount += 1
+            reportId = f"0000000{len(self.reports) + 1}-0000-4000-8000-000000000000"  # siempre un informe nuevo
+            self.reports[reportId] = {"name": info["Document"].rsplit(".", 1)[0], "folderId": folder}
+            self.packages[str(self.importCount)] = reportId
+            return 200, {"id": self.importCount}, None
+        if method == "GET" and path.startswith("/powerbi/metadata/packages/"):
+            return 200, {"reports": [{"objectId": self.packages[path.rsplit("/", 1)[-1]]}]}, None
+        raise AssertionError(f"Importación inesperada: {method} {path}")
 
     # ------------------------------------------------------------------ Fabric
     def fabric(self, method, path, query, body):
@@ -219,7 +235,11 @@ class SimulatedMicrosoftCloud:
         raise AssertionError(f"Portal inesperado: {method} {path}")
 
     def portalCalls(self):
-        return [call for call in self.calls if call[1].startswith(PORTAL)]
+        """Llamadas a la receta de enlaces públicos (sin contar la importación desde SharePoint)."""
+        return [call for call in self.calls if call[1].startswith(PORTAL + "/snapshots/")]
+
+    def importCalls(self):
+        return [call for call in self.calls if "/configureWithUrl" in call[1]]
 
 
 class FakeTokenProvider:
@@ -236,7 +256,7 @@ def buildConfig(tempDir: Path) -> Path:
     data["api"].update(host="127.0.0.1", publicBaseUrl="http://127.0.0.1:8443", sslCertFile="", sslKeyFile="")
     data["api"]["authentication"]["mode"] = "none"
     data["api"]["allowedCallbackHosts"] = []
-    data["jobs"].update(databasePath=str(tempDir / "jobs.db"), workDir=str(tempDir / "work"),
+    data["jobs"].update(databasePath=str(tempDir / "jobs.db"),
                         lockFile=str(tempDir / "api.lock"))
     data["policy"].update(publicLinksEnabled=True, allowedReportNames=[ALLOWED_REPORT, "Sin Publicar"])
     data["portalRecipe"]["enabled"] = True
@@ -263,7 +283,7 @@ class EndToEndTests(unittest.TestCase):
 
     # ---------------------------------------------------------------- utilidades
     def publish(self, listItemId):
-        response = self.client.post("/api/v1/publications", json={"file": {"listItemId": listItemId},
+        response = self.client.post("/api/v1/sharepoint-imports", json={"file": {"listItemId": listItemId},
                                                                    "changeSummary": "Prueba integral"})
         self.assertEqual(response.status_code, 202, response.text)
         operation = response.headers["Location"].removeprefix("http://127.0.0.1:8443")
@@ -291,6 +311,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(self.cloud.folders, [{"id": "folder-1", "displayName": "Comercial"}])
         self.assertEqual(self.cloud.reports[reportId]["folderId"], "folder-1")
         self.assertEqual(self.cloud.portalCalls(), [], "publicar no debe tocar el portal")
+        self.assertEqual(len(self.cloud.importCalls()), 1, "Power BI importa el .pbix desde SharePoint")
         fields = self.fileFields(6)
         self.assertEqual((fields["PublishStatus"], fields["PublishedReportId"], fields["PublicUrl"]),
                          ("Publicado", reportId, ""))
@@ -331,6 +352,8 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual((query.status_code, query.json()["publicUrl"]), (200, created["publicUrl"]))
         self.assertEqual(self.client.get("/api/v1/public-links/no-existe").status_code, 404)
 
+    @unittest.skip("Versión 2: la importación desde SharePoint crea un informe nuevo en cada publicación; "
+                   "hoy el reemplazo con el mismo ID se hace desde la carpeta compartida (tests/test_shared_folder.py).")
     def test03RepublishKeepsReportIdAndLink(self):
         first = self.publish(6)["result"]["reportId"]
         link = self.link(6).json()["publicUrl"]
@@ -381,7 +404,7 @@ class EndToEndTests(unittest.TestCase):
 
     def test10FilePathReferenceAndSharedAreaFolder(self):
         first = self.publish(6)["result"]["reportId"]
-        response = self.client.post("/api/v1/publications",
+        response = self.client.post("/api/v1/sharepoint-imports",
                                     json={"file": {"filePath": "Comercial/Ventas Diarias.pbix"}})
         self.assertEqual(response.status_code, 202, response.text)
         deadline = time.monotonic() + 10

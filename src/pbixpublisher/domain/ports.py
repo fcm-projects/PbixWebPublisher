@@ -5,7 +5,6 @@ La infraestructura los implementa; la aplicación solo conoce estas interfaces.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from pathlib import Path
 
 from .models import (
     FileReference, JobStatus, PbixPackage, PublicationJob, PublicEmbedLink, PublicLinkResult, PublishedReport,
@@ -14,13 +13,26 @@ from .models import (
 
 
 class ISourceFileRepository(ABC):
-    """Localiza y descarga los .pbix referenciados en una solicitud (SharePoint)."""
+    """Localiza en SharePoint los .pbix referenciados en una solicitud."""
 
     @abstractmethod
     def resolve(self, reference: FileReference) -> SourceFile: ...
 
+
+class ISharedFolderRepository(ABC):
+    """Localiza los .pbix de la carpeta compartida del servidor (modo carpeta compartida)."""
+
     @abstractmethod
-    def download(self, sourceFile: SourceFile, targetDir: Path) -> Path: ...
+    def resolve(self, relativePath: str) -> SourceFile:
+        """Archivo indicado por su ruta relativa (p. ej. "Comercial/Ventas.pbix"), sin salir de la carpeta."""
+
+    @abstractmethod
+    def waitUntilComplete(self, source: SourceFile) -> SourceFile:
+        """Espera a que la copia del archivo termine y devuelve su tamaño final."""
+
+    @abstractmethod
+    def release(self, source: SourceFile) -> None:
+        """Se llama después de publicar con éxito (p. ej. mueve el archivo a la Papelera de la carpeta)."""
 
 
 class IJobStore(ABC):
@@ -56,7 +68,7 @@ class IJobObserver(ABC):
 
 
 class IReportPublisher(ABC):
-    """Sube un .pbix a un área de trabajo (opcionalmente a una carpeta) y devuelve el reporte resultante."""
+    """Publica un .pbix en un área de trabajo (opcionalmente en una carpeta) y devuelve el reporte resultante."""
 
     @abstractmethod
     def publish(self, package: PbixPackage, workspaceId: str, folderId: str | None = None) -> PublishedReport: ...
@@ -80,6 +92,22 @@ class IWorkspaceFolderService(ABC):
     @abstractmethod
     def findItemFolders(self, workspaceId: str, displayName: str) -> list[str | None]:
         """Carpetas donde hay informes o modelos semánticos con ese nombre (None = raíz del área)."""
+
+    def findReportIds(self, workspaceId: str, displayName: str) -> list[str]:
+        """IDs de los informes del área de trabajo con ese nombre (sin distinguir mayúsculas)."""
+        raise NotImplementedError
+
+    def findChildFolderId(self, workspaceId: str, parentFolderId: str, folderName: str) -> str | None:
+        """ID de la subcarpeta directa con ese nombre dentro de parentFolderId, o None."""
+        raise NotImplementedError
+
+    def createChildFolder(self, workspaceId: str, parentFolderId: str, folderName: str) -> str:
+        """Crea la subcarpeta (o devuelve la existente) dentro de parentFolderId."""
+        raise NotImplementedError
+
+    def descendantFolderIds(self, workspaceId: str, rootFolderId: str) -> set[str]:
+        """IDs de todas las carpetas que hay debajo de rootFolderId, en cualquier nivel."""
+        raise NotImplementedError
 
 
 class IPublicEmbedService(ABC):

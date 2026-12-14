@@ -39,7 +39,7 @@ param(
 # Modo Lista: IP sueltas o rangos CIDR de los equipos autorizados.
 $EquiposAutorizados = @(
     "192.168.10.25"    # PC de administración de TI
-    "192.168.20.0/24"     # Conexiones por VPN: la IP asignada varía dentro de este rango
+    "192.168.20.0/24"  # Conexiones por VPN: la IP asignada varía dentro de este rango
 )
 
 # Modo RedInterna: rango de toda la red interna.

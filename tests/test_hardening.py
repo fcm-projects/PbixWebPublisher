@@ -22,8 +22,8 @@ from pbixpublisher.infrastructure.runtime.log_redaction import RedactingFilter
 from fakes import makeSource
 from test_jobs import buildSystem, request, waitUntil
 
-SAS_ERROR = ("HTTPSConnectionPool(host='wabi.blob.core.windows.net', port=443): Max retries exceeded with url: "
-             "/imp/Ventas.pbix?sv=2020-08-04&se=2026-12-07&sp=w&sig=AbC%2Bdef%3D&comp=block (Caused by timeout)")
+SAS_ERROR = ("HTTPSConnectionPool(host='contoso.sharepoint.com', port=443): Max retries exceeded with url: "
+             "/_layouts/15/download.aspx?UniqueId=abc&se=2026-12-07&sig=AbC%2Bdef%3D (Caused by timeout)")
 
 
 class RedactionTests(unittest.TestCase):
@@ -56,7 +56,7 @@ class ErrorAndLogTests(unittest.TestCase):
         self.assertTrue(waitUntil(lambda: store.get(job.jobId).status.isFinal))
         stored = store.get(job.jobId)
         self.assertEqual(stored.status, JobStatus.FAILED)
-        self.assertIn("wabi.blob.core.windows.net", stored.errorMessage)
+        self.assertIn("contoso.sharepoint.com", stored.errorMessage)
         self.assertNotIn("sig=", stored.errorMessage)
 
     def testApiErrorsDoNotReturnTheSignature(self):
@@ -66,7 +66,7 @@ class ErrorAndLogTests(unittest.TestCase):
         failing.execute.side_effect = ExternalServiceError(SAS_ERROR)
         client = TestClient(createApp(ApiServices(failing, store, dispatcher, NoAuthenticator(), "1.0.0")))
         with self.assertLogs("pbixpublisher.api", "ERROR"):
-            response = client.post("/api/v1/publications", json={"file": {"listItemId": 1}})
+            response = client.post("/api/v1/sharepoint-imports", json={"file": {"listItemId": 1}})
         self.assertEqual(response.status_code, 502)
         self.assertNotIn("sig=", response.text)
 
@@ -87,7 +87,7 @@ class ErrorAndLogTests(unittest.TestCase):
         self.assertNotIn("tempauth=", text)
         self.assertNotIn("sig=", text)
         self.assertIn("Traceback", text)
-        self.assertIn("wabi.blob.core.windows.net", text)
+        self.assertIn("contoso.sharepoint.com", text)
 
 
 class BasicTimingTests(unittest.TestCase):

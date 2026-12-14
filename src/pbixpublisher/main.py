@@ -127,14 +127,41 @@ class Container:
 
     def reportPublisher(self):
         from .infrastructure.powerbi.http_client import PowerBiHttpClient
-        from .infrastructure.powerbi.import_publisher import PowerBiImportPublisher
+        from .infrastructure.powerbi.sharepoint_import_publisher import SharePointImportPublisher
 
         tuning = self.settings.tuning
-        return self._once("reportPublisher", lambda: PowerBiImportPublisher(
+        return self._once("reportPublisher", lambda: SharePointImportPublisher(
+            # Un solo reintento a propósito: repetir el registro del informe podría duplicarlo.
+            PowerBiHttpClient(self.portalProvider(), maxRetries=1, timeoutSeconds=tuning.httpTimeoutSeconds),
             PowerBiHttpClient(self.appProvider(), maxRetries=tuning.httpMaxRetries, timeoutSeconds=tuning.httpTimeoutSeconds),
+            pollIntervalSeconds=tuning.importPollSeconds, timeoutSeconds=tuning.importTimeoutMinutes * 60,
+        ))
+
+    def uploadPublisher(self):
+        """Modo carpeta compartida: sube el archivo y reemplaza el informe si ya existe."""
+        from .infrastructure.powerbi.http_client import PowerBiHttpClient
+        from .infrastructure.powerbi.upload_publisher import FileUploadPublisher
+
+        if not self.settings.sharedFolder.enabled:
+            return None
+        tuning = self.settings.tuning
+        return self._once("uploadPublisher", lambda: FileUploadPublisher(
+            PowerBiHttpClient(self.appProvider(), maxRetries=tuning.httpMaxRetries, timeoutSeconds=tuning.httpTimeoutSeconds),
+            # Un solo reintento: repetir una subida grande cuesta minutos (reemplazar dos veces no duplica).
+            PowerBiHttpClient(self.appProvider(), maxRetries=1, timeoutSeconds=tuning.httpTimeoutSeconds),
+            clusterUrl=self.reportPublisher().clusterUrl,
             pollIntervalSeconds=tuning.importPollSeconds, timeoutSeconds=tuning.importTimeoutMinutes * 60,
             largeFileThresholdBytes=tuning.largeFileThresholdBytes,
         ))
+
+    def sharedFolderRepository(self):
+        from .infrastructure.storage.shared_folder_repository import SharedFolderRepository
+
+        shared = self.settings.sharedFolder
+        if not shared.enabled:
+            return None
+        return self._once("sharedFolder", lambda: SharedFolderRepository(
+            shared.path, shared.deleteAfterPublish, shared.trashRetentionDays))
 
     def publishUseCase(self):
         from .application.publish_report import PublishReportUseCase
@@ -145,6 +172,8 @@ class Container:
             policy=self.policy(),
             defaultWorkspaceId=self.settings.defaultWorkspaceId,
             folderService=self.folderService(),
+            mirrorSubfolders=self.settings.sharePoint.mirrorSubfolders,
+            uploadPublisher=self.uploadPublisher(),
         ))
 
     def embedService(self):
@@ -214,8 +243,8 @@ class Container:
 
         def build():
             process = ProcessPublicationJobUseCase(
-                self.jobStore(), self.fileRepository(), self.publishUseCase(),
-                self.settings.jobs.workDir, self.observers(),
+                self.jobStore(), self.fileRepository(), self.publishUseCase(), self.observers(),
+                sharedFolder=self.sharedFolderRepository(),
             )
             return JobDispatcher(process, self.policy(), self.settings.jobs.maxParallelUploads,
                                  self.settings.jobs.maxParallelLargeUploads)
@@ -227,7 +256,7 @@ class Container:
 
         return self._once("submit", lambda: SubmitPublicationUseCase(
             self.fileRepository(), self.jobStore(), self.policy(), self.dispatcher(),
-            self.settings.defaultWorkspaceId))
+            self.settings.defaultWorkspaceId, sharedFolder=self.sharedFolderRepository()))
 
     # ----------------------------------------------------------------- api
 
@@ -268,14 +297,14 @@ class Container:
             delegated = settings.importAuthMode == "delegated"
             checks = [SessionCheck(
                 "principal",
-                "Publicación, SharePoint y Fabric (" + ("cuenta de servicio" if delegated else "entidad de servicio") + ")",
+                "SharePoint, Fabric y API de Power BI (" + ("cuenta de servicio" if delegated else "entidad de servicio") + ")",
                 self.appProvider(POWER_BI_SCOPE),
                 "login" if delegated else None,
             )]
             portalInUse = settings.portalRecipe is not None and settings.publicLinksEnabled
             if portalInUse and (settings.portalAuth is not None or not delegated):
                 checks.append(SessionCheck(
-                    "portal", "Enlaces públicos (receta del portal)", self.portalProvider(),
+                    "portal", "Publicación desde SharePoint y enlaces públicos (portal)", self.portalProvider(),
                     "login --portal" if settings.portalAuth is not None else "login",
                 ))
             return SessionMonitor(checks, cacheSeconds=settings.tuning.sessionCheckCacheSeconds)
@@ -295,6 +324,12 @@ class Container:
             if purged:
                 logging.getLogger("pbixpublisher").info("Se depuraron %d trabajo(s) antiguos.", purged)
             dispatcher.recover(jobStore)
+            sharedFolder = self.sharedFolderRepository()
+            if sharedFolder is not None:
+                try:
+                    sharedFolder.purgeTrash()
+                except Exception as error:  # la limpieza nunca debe impedir que la API arranque
+                    logging.getLogger("pbixpublisher").warning("No se pudo vaciar la Papelera: %s", error)
 
         services = ApiServices(
             submitUseCase=self.submitUseCase(), jobStore=jobStore, dispatcher=dispatcher,
@@ -356,6 +391,12 @@ def runCheckConfig(container: Container, configPath: str) -> int:
                     "level": settings.logging.level},
         "sessionFiles": sessions,
         "publicLinks": {"enabled": settings.publicLinksEnabled, "portalRecipe": settings.portalRecipe is not None},
+        "mirrorSubfolders": settings.sharePoint.mirrorSubfolders,
+        "sharedFolder": {"enabled": settings.sharedFolder.enabled,
+                         "path": str(settings.sharedFolder.path) if settings.sharedFolder.path else None,
+                         "exists": settings.sharedFolder.path.is_dir() if settings.sharedFolder.path else None,
+                         "deleteAfterPublish": settings.sharedFolder.deleteAfterPublish,
+                         "trashRetentionDays": settings.sharedFolder.trashRetentionDays},
     })
     return 0
 
@@ -490,10 +531,6 @@ def main(argv: list[str] | None = None) -> int:
         fileParser.add_argument("--site")
     jobsParser = commands.add_parser("jobs", help="Lista los trabajos recientes de la base local.")
     jobsParser.add_argument("--limit", type=int, default=20)
-    publishParser = commands.add_parser("publish", help="Publica un .pbix local (prueba de la API de Power BI).")
-    publishParser.add_argument("file")
-    publishParser.add_argument("--folder", required=True,
-                               help="Carpeta del área en el área de trabajo central (se crea si no existe).")
     commands.add_parser("check-config", help="Valida config.json y muestra un resumen (sin secretos).")
     userParser = commands.add_parser("user", help="Administra los usuarios de la autenticación Basic (sin reiniciar la API).")
     userCommands = userParser.add_subparsers(dest="userCommand", required=True)
@@ -568,18 +605,6 @@ def main(argv: list[str] | None = None) -> int:
 
             for job in container.jobStore().listRecent(limit=args.limit):
                 printJson(toJobModel(job).model_dump(mode="json", exclude={"links"}))
-            return 0
-
-        if args.command == "publish":
-            from dataclasses import replace
-
-            from .infrastructure.storage.local_file import loadPackageFromFile
-
-            package = replace(loadPackageFromFile(args.file), targetFolderName=args.folder)
-            result = container.publishUseCase().execute(package)
-            printJson({"reportId": result.report.reportId, "reportName": result.report.reportName,
-                       "folderId": result.report.folderId, "webUrl": result.report.webUrl,
-                       "publicUrl": result.existingLink.url if result.existingLink else None})
             return 0
 
         if args.command == "public-link":

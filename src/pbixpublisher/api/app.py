@@ -1,7 +1,11 @@
 """API REST de PbixWebPublisher (FastAPI).
 
-Patrón asíncrono (Asynchronous Request-Reply):
-1. POST /api/v1/publications -> 202 Accepted + Location (operación) + Retry-After.
+Dos modos de publicación, uno por origen del archivo:
+- POST /api/v1/sharepoint-imports:     Power BI importa el .pbix desde la biblioteca de SharePoint.
+- POST /api/v1/shared-folder-uploads:  el servicio sube el .pbix de la carpeta compartida del servidor.
+
+Patrón asíncrono (Asynchronous Request-Reply), igual en los dos modos:
+1. POST de cualquiera de los modos -> 202 Accepted + Location (operación) + Retry-After.
 2. GET  /api/v1/publications/{jobId}/operation -> 202 mientras está en cola o en proceso; 200 al terminar.
    Power Automate sigue este patrón automáticamente.
 3. GET  /api/v1/publications/{jobId} -> 200 siempre, con el estado actual (Power Apps o bucles «Hasta que»).
@@ -28,7 +32,7 @@ from ..domain.redaction import redactSecrets
 from ..domain.ports import IEmbedRegistry, IJobStore
 from .schemas import (
     ErrorModel, HealthModel, JobListModel, JobModel, PublicationRequestModel, PublicLinkModel, PublicLinkRequestModel,
-    RegisteredLinkModel, toJobModel, toPublicLinkModel, toRegisteredLinkModel,
+    RegisteredLinkModel, SharedFolderUploadRequestModel, toJobModel, toPublicLinkModel, toRegisteredLinkModel,
 )
 from .security import (
     ApiKeyAuthenticator, AuthenticationFailed, BasicAuthenticator, EntraTokenAuthenticator, IRequestAuthenticator, Principal,
@@ -47,8 +51,13 @@ ERROR_STATUS = [  # el código viene de domain.errors.errorCodeFor, igual que en
 
 
 API_DESCRIPTION = """
-Publica en el área de trabajo central de Power BI los archivos .pbix de una biblioteca de SharePoint
-y, por separado, genera su enlace público (*Publicar en la web*).
+Publica en el área de trabajo central de Power BI archivos .pbix y, por separado, genera su enlace público
+(*Publicar en la web*). Hay dos modos, uno por origen del archivo:
+
+| Modo | Operación | Cómo publica | Volver a publicar |
+|---|---|---|---|
+| **SharePoint** | `POST /api/v1/sharepoint-imports` | Power BI importa el archivo desde la biblioteca (rápido, también con archivos grandes). | Crea un informe nuevo junto al anterior. |
+| **Carpeta compartida** | `POST /api/v1/shared-folder-uploads` | El servicio sube el archivo copiado en la carpeta compartida del servidor. | Reemplaza el informe y conserva su ID y su enlace público. |
 
 **Para empezar**, revise el [portal de documentación](/docs): primeros pasos, ciclo de una publicación,
 catálogo de errores y glosario. Para ejecutar llamadas, use la [consola de pruebas](/docs/consola).
@@ -60,7 +69,7 @@ catálogo de errores y glosario. Para ejecutar llamadas, use la [consola de prue
   válidas la respuesta es **401** `Unauthorized`.
 
 ## Publicación asíncrona
-1. `POST /api/v1/publications` responde de inmediato **202** con el trabajo y los encabezados `Location`
+1. El `POST` de cualquiera de los dos modos responde de inmediato **202** con el trabajo y los encabezados `Location`
    (dirección para esperar el resultado) y `Retry-After` (segundos sugeridos).
 2. La dirección de `Location` responde **202** mientras el trabajo está en cola o en proceso y **200** cuando
    termina, con `status` `Succeeded` (incluye `result`) o `Failed` (incluye `error`).
@@ -76,7 +85,8 @@ Fechas en formato ISO 8601 (UTC). Nombres de campos en camelCase.
 
 OPENAPI_TAGS = [
     {"name": "Servicio", "description": "Estado del servicio y de sus sesiones de Microsoft 365."},
-    {"name": "Publicaciones", "description": "Publicar un .pbix de SharePoint en el área de trabajo central y seguir el trabajo."},
+    {"name": "Publicaciones", "description": "Publicar un .pbix en el área de trabajo central (desde SharePoint o desde la "
+                                             "carpeta compartida) y seguir el trabajo."},
     {"name": "Enlaces públicos", "description": "Generar y consultar el enlace «Publicar en la web» de un informe ya publicado. "
                                                  "El enlace es público: cualquiera que lo tenga ve el informe sin iniciar sesión."},
 ]
@@ -107,6 +117,16 @@ SUBMIT_RESPONSES = {
                 "422 con el formato de validación `{\"detail\": [...]}`."),
     502: _error("`ExternalService`: SharePoint o Microsoft Graph respondieron con error."),
     503: _error("`ServiceNotAuthenticated`: venció la sesión de la cuenta de servicio (ejecutar `pbix login` en el servidor)."),
+}
+UPLOAD_RESPONSES = {
+    **COMMON_ERRORS,
+    202: {"description": "Trabajo aceptado (`status` Queued) o repetido (`isDuplicate` true).", "headers": ASYNC_HEADERS},
+    400: _error("`InvalidRequest`: falta `filePath`, no es una ruta relativa, sale de la carpeta o no es un archivo. "
+                "`Configuration`: la carpeta compartida no está configurada o no existe en el servidor."),
+    404: _error("`SourceNotFound`: el archivo no existe en la carpeta compartida."),
+    422: _error("`PolicyViolation`: no es .pbix, está vacío, supera el tamaño máximo, está fuera de una carpeta de área "
+                "o su nombre ya existe en otra carpeta. Una solicitud mal armada responde 422 con el formato de "
+                "validación `{\"detail\": [...]}`."),
 }
 JOB_NOT_FOUND = {404: _error("`JobNotFound`: no existe el trabajo (los terminados se conservan 90 días).")}
 LINK_RESPONSES = {
@@ -272,18 +292,41 @@ def createApp(services: ApiServices, enableDocs: bool = True, docsProfile: dict[
                            pendingJobs=services.dispatcher.pendingCount, jobsByStatus=counts)
 
     @app.post(
-        f"{API_PREFIX}/publications", status_code=202, response_model=JobModel, tags=["Publicaciones"],
-        summary="Solicitar la publicación de un .pbix de SharePoint", operation_id="SubmitPublication",
+        f"{API_PREFIX}/sharepoint-imports", status_code=202, response_model=JobModel, tags=["Publicaciones"],
+        summary="Importar un .pbix desde SharePoint", operation_id="SubmitSharePointImport",
         responses=SUBMIT_RESPONSES,
-        description="Valida el archivo y encola su publicación en el área de trabajo central. Responde de inmediato; "
-                    "el resultado se espera en la dirección del encabezado `Location`. Publicar un archivo ya publicado "
-                    "reemplaza el informe y su modelo. No genera el enlace público.",
+        description="Valida el archivo y encola su importación en el área de trabajo central. Responde de inmediato; "
+                    "el resultado se espera en la dirección del encabezado `Location`. Power BI toma el archivo "
+                    "directamente de SharePoint (el servicio no lo descarga). Volver a importar un archivo crea un "
+                    "informe nuevo junto al anterior; para reemplazar, use la carpeta compartida. No genera el enlace "
+                    "público.",
     )
-    def submitPublication(body: PublicationRequestModel, request: Request,
-                          principal: Principal = Depends(requirePrincipal)):
+    def submitSharePointImport(body: PublicationRequestModel, request: Request,
+                               principal: Principal = Depends(requirePrincipal)):
         outcome = services.submitUseCase.execute(body.toDomain(principal.name))
-        logger.info("Trabajo %s %s por %s para '%s'.", outcome.job.jobId,
-                    "reutilizado" if outcome.isDuplicate else "creado", principal.name, outcome.job.sourceFile.fileName)
+        return accepted(request, outcome, principal)
+
+    @app.post(
+        f"{API_PREFIX}/shared-folder-uploads", status_code=202, response_model=JobModel, tags=["Publicaciones"],
+        summary="Subir un .pbix de la carpeta compartida", operation_id="SubmitSharedFolderUpload",
+        responses=UPLOAD_RESPONSES,
+        description="Valida el archivo copiado en la carpeta compartida del servidor y encola su subida al área de "
+                    "trabajo central. Responde de inmediato; el resultado se espera en la dirección del encabezado "
+                    "`Location`. Si ya existe un informe con el mismo nombre en la carpeta del área, lo reemplaza y "
+                    "conserva su ID y su enlace público. Si la copia aún no terminó, el trabajo espera a que termine. "
+                    "Al publicarse con éxito, el archivo pasa a la carpeta Papelera con el prefijo de fecha "
+                    "añomesdiahoraminutosegundo_ (configurable; se vacía sola a los 90 días). No genera el enlace "
+                    "público.",
+    )
+    def submitSharedFolderUpload(body: SharedFolderUploadRequestModel, request: Request,
+                                 principal: Principal = Depends(requirePrincipal)):
+        outcome = services.submitUseCase.executeSharedFolder(body.toDomain(principal.name))
+        return accepted(request, outcome, principal)
+
+    def accepted(request: Request, outcome, principal: Principal) -> JSONResponse:
+        logger.info("Trabajo %s %s por %s para '%s' (%s).", outcome.job.jobId,
+                    "reutilizado" if outcome.isDuplicate else "creado", principal.name,
+                    outcome.job.sourceFile.fileName, outcome.job.sourceFile.kind.value)
         return acceptedResponse(request, outcome.job, outcome.isDuplicate)
 
     @app.get(
@@ -343,6 +386,26 @@ def createApp(services: ApiServices, enableDocs: bool = True, docsProfile: dict[
                     principal.name, result.report.reportName)
         return toPublicLinkModel(result)
 
+    @app.post(
+        f"{API_PREFIX}/public-links/{{reportId}}", response_model=PublicLinkModel, tags=["Enlaces públicos"],
+        summary="Generar o reutilizar el enlace público de un informe por su ID", operation_id="CreateReportPublicLink",
+        responses={**LINK_RESPONSES,
+                   400: _error("`InvalidRequest`: falta el ID del informe. `Configuration`: receta del portal no configurada."),
+                   404: _error("`SourceNotFound`: el informe no existe en el área de trabajo.")},
+        description="Igual que `POST /api/v1/public-links`, pero identifica el informe por su ID (el `result.reportId` "
+                    "del trabajo). Es la forma de pedir el enlace de lo publicado desde la carpeta compartida, que no "
+                    "tiene columna de SharePoint donde quede registrado el informe.",
+    )
+    def createReportPublicLink(reportId: Annotated[str, Path(description="ID del informe en Power BI.")],
+                               principal: Principal = Depends(requirePrincipal)):
+        if services.publicLinkUseCase is None:
+            return JSONResponse(status_code=503, content=errorBody(
+                "PublicLinksUnavailable", "El servicio de enlaces públicos no está configurado."))
+        result = services.publicLinkUseCase.executeForReport(reportId)
+        logger.info("Enlace público %s por %s para '%s'.", "generado" if result.isNewLink else "reutilizado",
+                    principal.name, result.report.reportName)
+        return toPublicLinkModel(result)
+
     @app.get(
         f"{API_PREFIX}/public-links/{{reportId}}", response_model=RegisteredLinkModel, tags=["Enlaces públicos"],
         summary="Consultar el enlace público registrado de un informe", operation_id="GetPublicLink",
@@ -356,7 +419,8 @@ def createApp(services: ApiServices, enableDocs: bool = True, docsProfile: dict[
             if isStale:
                 return JSONResponse(status_code=404, content=errorBody(
                     "PublicLinkNotFound", f"El enlace registrado del informe {reportId} ya no existe en Power BI "
-                    "(fue eliminado o desactivado). Solicite uno nuevo con POST /api/v1/public-links."))
+                    "(fue eliminado o desactivado). Solicite uno nuevo con POST /api/v1/public-links (archivo de SharePoint) "
+                    "o POST /api/v1/public-links/{reportId} (publicado desde la carpeta compartida)."))
         else:
             link = services.embedRegistry.findByReportId(reportId) if services.embedRegistry else None
         if link is None:

@@ -69,7 +69,7 @@ class DocsPortalTests(unittest.TestCase):
             "type": "http", "scheme": "basic", "description": "Usuario y contraseña del conector (ficha de credenciales de TI)."})
         self.assertEqual(spec["paths"]["/api/v1/health"]["get"]["security"], [])
         operations = [op for path in spec["paths"].values() for op in path.values()]
-        self.assertEqual(len(operations), 7)
+        self.assertEqual(len(operations), 9)
         for operation in operations:
             self.assertTrue(operation.get("description"), operation["operationId"])
             if operation["operationId"] != "GetHealth":
@@ -107,7 +107,7 @@ class DocsPortalTests(unittest.TestCase):
     def testStackTableMatchesPinnedRequirements(self):
         pinned = dict(re.findall(r"^([A-Za-z0-9_.-]+)==([^\s#]+)", REQUIREMENTS.read_text(encoding="utf-8"), re.MULTILINE))
         listed = re.findall(r'<td data-package="([^"]+)">([^<]+)</td>', self.client.get("/docs").text)
-        self.assertGreaterEqual(len(listed), 8)
+        self.assertGreaterEqual(len(listed), 7)
         for package, version in listed:
             self.assertEqual(pinned.get(package), version, package)
 

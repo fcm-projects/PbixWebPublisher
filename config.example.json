@@ -33,7 +33,6 @@
   },
   "jobs": {
     "databasePath": "data/jobs.db",
-    "workDir": "data/work",
     "lockFile": "data/api.lock",
     "maxParallelUploads": 3,
     "maxParallelLargeUploads": 1,
@@ -58,6 +57,7 @@
   "sharepoint": {
     "siteUrl": "https://contoso.sharepoint.com/sites/BI",
     "libraryName": "Reportes PBIX",
+    "mirrorSubfolders": true,
     "columns": {},
     "writeBack": true,
     "embedRegistryListName": "Enlaces Publicos Power BI",
@@ -74,11 +74,16 @@
       "linkRecreated": "El enlace anterior ya no existía en Power BI; se generó uno nuevo."
     }
   },
+  "sharedFolder": {
+    "path": "",
+    "deleteAfterPublish": true,
+    "trashRetentionDays": 90
+  },
   "storage": {
     "registryPath": "data/embed_registry.json"
   },
   "policy": {
-    "maxSizeMb": 1300,
+    "maxSizeMb": 10240,
     "publicLinksEnabled": false,
     "allowedReportNames": [
       "Reporte de prueba"

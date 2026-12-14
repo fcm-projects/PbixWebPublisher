@@ -44,13 +44,11 @@ class AuthorizedHttpClient:
         return session
 
     def request(self, method: str, pathOrUrl: str, *, params: dict | None = None,
-                json: object = None, files: dict | None = None,
-                headers: dict[str, str] | None = None,
+                json: object = None, headers: dict[str, str] | None = None,
                 bodyFactory: Callable[[], tuple[object, dict[str, str]]] | None = None,
-                stream: bool = False, timeoutSeconds: float | None = None) -> requests.Response:
-        """bodyFactory crea un cuerpo nuevo en cada intento (necesario para cuerpos por partes,
-        que se consumen al enviarse) y devuelve también sus encabezados (p. ej. Content-Type).
-        stream=True no descarga la respuesta hasta que se lea (descargas grandes)."""
+                timeoutSeconds: float | None = None) -> requests.Response:
+        """bodyFactory crea un cuerpo nuevo en cada intento (un archivo leído por partes se consume al
+        enviarse) y devuelve también sus encabezados (p. ej. Content-Type)."""
         url = pathOrUrl if pathOrUrl.startswith("http") else f"{self.baseUrl}{pathOrUrl}"
         for attempt in range(self.maxRetries + 1):
             requestId = str(uuid.uuid4())
@@ -63,11 +61,10 @@ class AuthorizedHttpClient:
                 **bodyHeaders,
                 **(headers or {}),
             }
-            # requests elimina Authorization si hay redirección a otro host (p. ej. descargas de Graph).
             try:
                 response = self.session.request(
-                    method, url, params=params, json=json, files=files, data=data,
-                    headers=mergedHeaders, timeout=timeoutSeconds or self.timeoutSeconds, stream=stream,
+                    method, url, params=params, json=json, data=data,
+                    headers=mergedHeaders, timeout=timeoutSeconds or self.timeoutSeconds,
                 )
             finally:
                 closeBody = getattr(data, "close", None)  # libera el archivo abierto por bodyFactory

@@ -82,7 +82,7 @@ class BasicAuthenticatorTests(unittest.TestCase):
         denied = client.get("/api/v1/publications", headers=basic("conector", "mala"))
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(denied.headers["WWW-Authenticate"], 'Basic realm="PbixWebPublisher"')
-        accepted = client.post("/api/v1/publications", json={"file": {"listItemId": 7}}, headers=basic("conector", PASSWORD))
+        accepted = client.post("/api/v1/sharepoint-imports", json={"file": {"listItemId": 7}}, headers=basic("conector", PASSWORD))
         self.assertEqual((accepted.status_code, accepted.json()["requestedBy"]), (202, "conector"))
 
 

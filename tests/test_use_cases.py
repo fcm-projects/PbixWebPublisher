@@ -8,7 +8,8 @@ from datetime import datetime
 from pbixpublisher.application.create_public_link import CreatePublicLinkUseCase
 from pbixpublisher.application.publish_report import PublishReportUseCase
 from pbixpublisher.domain.errors import ConfigurationError, PolicyViolationError, SourceNotFoundError
-from pbixpublisher.domain.models import PbixPackage, PublicEmbedLink, PublishedReport
+from pbixpublisher.api.schemas import toJobModel
+from pbixpublisher.domain.models import PbixPackage, PublicEmbedLink, PublishedReport, SourceKind
 from pbixpublisher.domain.policies import PublicationPolicy
 from pbixpublisher.domain.ports import (
     IEmbedRegistry, IPublicEmbedService, IPublicLinkObserver, IReportPublisher, ISourceFileRepository,
@@ -21,13 +22,9 @@ DEFAULT_WORKSPACE = "11111111-2222-3333-4444-555555555555"
 OTHER_WORKSPACE = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 
 
-TEMP_DIR = Path(tempfile.mkdtemp())
-
 
 def makePackage(name="Ventas.pbix", content=b"PK-data", workspace=None, folder="Comercial"):
-    path = TEMP_DIR / name
-    path.write_bytes(content)
-    return PbixPackage(name, name.rsplit(".", 1)[0], path, str(path), targetWorkspaceId=workspace,
+    return PbixPackage(name, name.rsplit(".", 1)[0], len(content), f"https://x/{name}", targetWorkspaceId=workspace,
                        targetFolderName=folder)
 
 
@@ -141,6 +138,44 @@ class PublishReportUseCaseTests(unittest.TestCase):
             with self.assertRaises(PolicyViolationError):
                 useCase.execute(makePackage(folder=name or None))
         self.assertEqual(publisher.calls, 0)
+
+    def testNewReportHasNoNotice(self):
+        useCase, _, _, _ = buildUseCase(folderService=FakeFolderService({"Comercial": "F1"}))
+        result = useCase.execute(makePackage())
+        self.assertEqual((result.existingReportIds, result.duplicateCreated, result.notice), ((), False, None))
+
+    def testSharePointImportWarnsThatAReportWithTheSameNameExisted(self):
+        folders = FakeFolderService({"Comercial": "F1"}, items=[("Ventas", "F1", "rep-0")])
+        useCase, publisher, _, _ = buildUseCase(folderService=folders)
+        result = useCase.execute(makePackage())
+        self.assertEqual((publisher.calls, result.report.reportId), (1, "rep-1"))  # se publica igual
+        self.assertEqual((result.existingReportIds, result.duplicateCreated), (("rep-0",), True))
+        self.assertIn("Ya existía un informe llamado 'Ventas' en esta área (ID rep-0)", result.notice)
+        self.assertIn("carpeta compartida", result.notice)
+
+        folders.items.append(("ventas", "F1", "rep-9"))
+        self.assertIn("Ya existían 2 informes", useCase.execute(makePackage()).notice)
+
+    def testSharedFolderReplacementSaysTheReportWasReplaced(self):
+        folders = FakeFolderService({"Comercial": "F1"}, items=[("Ventas", "F1", "rep-1")])
+        useCase, _, _, _ = buildUseCase(folderService=folders)
+        useCase.uploadPublisher = FakePublisher()
+        package = PbixPackage("Ventas.pbix", "Ventas", 7, "", targetFolderName="Comercial",
+                              sourceKind=SourceKind.SHARED_FOLDER, filePath="C:/carpeta/Comercial/Ventas.pbix")
+        result = useCase.execute(package)
+        self.assertEqual((result.existingReportIds, result.duplicateCreated), (("rep-1",), False))
+        self.assertEqual(result.notice, "Se reemplazó el informe existente 'Ventas': conserva su ID y su enlace público.")
+
+    def testJobResponseCarriesTheNotice(self):
+        from pbixpublisher.domain.models import FileReference, JobStatus, PublicationJob, PublicationRequest
+        folders = FakeFolderService({"Comercial": "F1"}, items=[("Ventas", "F1", "rep-0")])
+        useCase, _, _, _ = buildUseCase(folderService=folders)
+        job = PublicationJob("j1", JobStatus.SUCCEEDED, PublicationRequest(FileReference(listItemId="7")),
+                             makeSource(), DEFAULT_WORKSPACE, datetime(2026, 1, 1))
+        job.applyResult(useCase.execute(makePackage()))
+        result = toJobModel(job).model_dump()["result"]
+        self.assertEqual((result["duplicateCreated"], result["existingReportIds"]), (True, ["rep-0"]))
+        self.assertTrue(result["notice"].startswith("Ya existía un informe"))
 
     def testRootPublicationWithoutFolderForCommandLine(self):
         useCase, publisher, _, _ = buildUseCase()

@@ -54,9 +54,10 @@ class TuningTests(unittest.TestCase):
                               "importTimeoutMinutes": 90, "largeFileThresholdMb": 500, "sessionCheckCacheSeconds": 15}
         container = Container(loadSettings(configWith(self.tempDir, change)))
         publisher = container.reportPublisher()
-        self.assertEqual((publisher.pollIntervalSeconds, publisher.timeoutSeconds, publisher.largeFileThresholdBytes),
-                         (2.5, 5400, 500 * 1024 * 1024))
-        self.assertEqual((publisher.httpClient.maxRetries, publisher.httpClient.timeoutSeconds), (2, 120))
+        self.assertEqual((publisher.pollIntervalSeconds, publisher.timeoutSeconds), (2.5, 5400))
+        self.assertEqual((publisher.apiClient.maxRetries, publisher.apiClient.timeoutSeconds), (2, 120))
+        self.assertEqual((publisher.portalClient.maxRetries, publisher.portalClient.timeoutSeconds), (1, 120),
+                         "el registro del informe no se reintenta más de una vez")
         self.assertEqual((container.graphClient().maxRetries, container.graphClient().timeoutSeconds), (2, 120))
         self.assertEqual(container.folderService().fabricClient.maxRetries, 2)
         self.assertEqual(container.policy().largeFileThresholdBytes, 500 * 1024 * 1024)
@@ -73,7 +74,7 @@ class TuningTests(unittest.TestCase):
         self.addCleanup(dispatcher.shutdown)
         services = ApiServices(submit, store, dispatcher, NoAuthenticator(), "1.0.0", retryAfterSeconds=7,
                                largeRetryAfterSeconds=99, largeFileThresholdBytes=1)
-        response = TestClient(createApp(services)).post("/api/v1/publications", json={"file": {"listItemId": 7}})
+        response = TestClient(createApp(services)).post("/api/v1/sharepoint-imports", json={"file": {"listItemId": 7}})
         self.assertEqual(response.headers["Retry-After"], "99")
 
 

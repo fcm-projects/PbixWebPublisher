@@ -1,7 +1,5 @@
-import tempfile
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 
 from fakes import WORKSPACE, makeSource
 from pbixpublisher.domain.errors import ConfigurationError, InvalidRequestError, SourceNotFoundError
@@ -104,12 +102,6 @@ class FileRepositoryTests(unittest.TestCase):
             repository.resolve(FileReference(filePath="Comercial"))
         with self.assertRaises(InvalidRequestError):
             repository.resolve(FileReference())
-
-    def testDownloadStreamsToDisk(self):
-        repository, client = buildRepository()
-        path = repository.download(makeSource("item-9"), Path(tempfile.mkdtemp()) / "job")
-        self.assertEqual(path.read_bytes(), b"PBIX-BYTES")
-        self.assertTrue(any(call[1] == "/drives/drive-1/items/item-9/content" for call in client.calls))
 
     def testAreaFolderFromParentPath(self):
         self.assertEqual(areaFolderFromParentPath("/drives/d/root:/Comercial"), "Comercial")

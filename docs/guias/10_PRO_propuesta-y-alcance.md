@@ -43,7 +43,7 @@ PbixWebPublisher es un servicio interno que trabaja de forma automática. No ree
 
 | Regla | Qué significa | Ejemplo |
 |---|---|---|
-| **Un solo origen** | Los informes se guardan en una biblioteca de SharePoint, en la carpeta de cada área. | Finanzas guarda en *Reportes PBIX › Finanzas*. |
+| **Un mismo orden, dos entradas** | Los informes se guardan en la carpeta de cada área: en la biblioteca de SharePoint o, para actualizar uno ya publicado, en la carpeta compartida del servidor. | Finanzas guarda en *Reportes PBIX › Finanzas* o en *carpeta compartida › Finanzas*. |
 | **Un solo destino** | Todo se publica en el área de trabajo central de Power BI, con la misma carpeta del área. | El informe aparece en *Power BI › Finanzas*. |
 | **Publicar y compartir son pasos distintos** | Publicar lo deja disponible para quienes tienen acceso en Power BI. El enlace público se pide aparte. | Un informe interno nunca sale a internet por accidente. |
 | **Todo queda registrado** | Cada pedido es un «trabajo» con número, estado y resultado, también anotado en SharePoint. | Se sabe quién publicó qué y cuándo. |
@@ -63,11 +63,17 @@ PbixWebPublisher es un servicio interno que trabaja de forma automática. No ree
 1. **09:00** · Guarda «Presupuesto 2027.pbix» en la carpeta *Finanzas* de la biblioteca, como guarda cualquier archivo.
 2. **09:01** · Pulsa el botón de publicar y escribe qué cambió: «Se agregó el margen por línea». Recibe un número de trabajo.
 3. **09:01** · Su jefatura recibe la solicitud de aprobación (si el flujo del área la pide) y la aprueba.
-4. **09:03** · PbixWebPublisher toma el archivo y lo publica en Power BI, en la carpeta *Finanzas*. Como ya existía, lo reemplaza y conserva su dirección.
+4. **09:03** · PbixWebPublisher pide a Power BI que tome el archivo directamente de SharePoint y lo publique en la carpeta *Finanzas*. Incluso un informe de 1,8 GB queda publicado en unos 2 minutos y medio.
 5. **09:04** · Ana recibe un aviso con el enlace al informe. En SharePoint, junto a su archivo, aparece «Publicado» con la fecha.
 
 > [!NOTE]
 > **¿Y si algo falla?** El trabajo termina en «Error» y el aviso dice el motivo con palabras simples; por ejemplo, que el archivo supera el tamaño permitido o que no está dentro de la carpeta de un área. Se corrige y se vuelve a pedir.
+
+**Si el informe ya existe: actualizarlo sin duplicarlo.** Publicar desde SharePoint crea siempre un informe nuevo. Para actualizar uno que ya está publicado, conservando su dirección y su enlace público, se usa la carpeta compartida del servidor:
+
+- **Ana copia** la nueva versión en *carpeta compartida › Finanzas* y pide la actualización.
+- **El servicio espera** a que termine la copia, sube el archivo y reemplaza el informe: mismo informe, misma dirección, mismo enlace. Con 1,8 GB tarda unos 4,6 minutos.
+- **El archivo pasa a la Papelera** de la carpeta, con la fecha y hora delante del nombre, y se puede recuperar durante 90 días.
 
 ## 4. Qué pasa mientras esperas
 
@@ -128,7 +134,8 @@ Las aprobaciones y los avisos los hacen los flujos de Power Automate de cada org
 
 | Aspecto | Valor |
 |---|---|
-| **Tamaño por archivo** | Configurable (`policy.maxSizeMb`); hasta 10 GB en áreas de trabajo PPU o Premium. |
+| **Tamaño por archivo** | Hasta 10 GB (`policy.maxSizeMb` = 10240); validado con un archivo de 1,8 GB: 2 min 22 s desde SharePoint y 4,6 min desde la carpeta compartida. |
+| **Actualizar sin duplicar** | Desde la carpeta compartida: reemplaza el informe y conserva su dirección y su enlace público. |
 | **Publicaciones a la vez** | Hasta 3 en paralelo, más los archivos de más de 1 GB, de uno en uno (configurable). |
 | **Respuesta al pedir** | Inmediata: número de trabajo y dirección para consultar el avance. |
 | **Funcionamiento** | Automático: arranca con el servidor y se recupera solo si deja de responder. |
@@ -189,7 +196,7 @@ Las aprobaciones y los avisos los hacen los flujos de Power Automate de cada org
 
 ## 11. Preguntas frecuentes
 
-**Si subo una versión nueva del informe, ¿qué pasa?** Al pedir la publicación se reemplaza en Power BI. Si tenía enlace público, se conserva el mismo.
+**Si subo una versión nueva del informe, ¿qué pasa?** Depende de dónde lo dejes. Desde SharePoint se publica como un informe nuevo, junto al anterior, y el aviso del resultado indica que ya existía uno con el mismo nombre. Desde la carpeta compartida se reemplaza el informe: conserva su dirección y su enlace público.
 
 **¿Quién ve mi informe publicado?** Quienes tienen acceso al área de trabajo central. Nadie más, salvo que se genere un enlace público.
 
@@ -201,6 +208,8 @@ Las aprobaciones y los avisos los hacen los flujos de Power Automate de cada org
 
 **¿Qué pasa si dos áreas usan el mismo nombre de informe?** Se rechaza la segunda publicación, para no reemplazar el informe de otra área.
 
+**¿Qué pasa con el archivo que dejo en la carpeta compartida?** Al publicarse, pasa a la Papelera de la carpeta con la fecha y hora delante del nombre; se puede recuperar durante 90 días. Si falla, se queda donde estaba.
+
 **¿Qué hago si la publicación falla?** El aviso indica el motivo. Si no lo entiendes, escribe a TI con el número del trabajo.
 
 ## 12. Próximos pasos habituales
@@ -208,7 +217,9 @@ Las aprobaciones y los avisos los hacen los flujos de Power Automate de cada org
 | Paso | Quién | Resultado |
 |---|---|---|
 | Flujo de publicación con aprobaciones y avisos | TI con las áreas | Los analistas piden publicaciones desde SharePoint. |
+| Actualizar el conector y el flujo con los dos modos | TI | Publicar desde SharePoint y actualizar desde la carpeta compartida. |
 | Flujo de monitoreo diario | TI | Aviso por correo si el servicio necesita atención. |
+| Versión 2: reemplazo al importar desde SharePoint | Desarrollo y TI | Actualizar un informe desde SharePoint sin crear otro, conservando su ID y su enlace público. |
 | Credenciales y actualización de los modelos | TI y dueños de los informes | Datos al día en los informes publicados. |
 | HTTPS con certificado | TI y Redes | Comunicación cifrada entre equipos. |
 
@@ -224,7 +235,7 @@ Los diagramas siguen las vistas más usadas en arquitectura de software: el mode
 
 ### 13.1 Contexto (C4, nivel 1)
 
-PbixWebPublisher no guarda informes: los toma de SharePoint y los deja en Power BI.
+PbixWebPublisher no guarda informes: los toma de SharePoint o de la carpeta compartida y los deja en Power BI.
 
 ```mermaid
 flowchart LR
@@ -234,14 +245,17 @@ flowchart LR
   PA["Power Automate / Power Apps<br/>Flujos que piden la publicación"]
   S["PbixWebPublisher<br/>API que publica .pbix y genera enlaces"]
   SP["SharePoint<br/>Biblioteca de informes por área"]
+  CF["Carpeta compartida<br/>En el servidor, para actualizar informes"]
   PBI["Power BI<br/>Área de trabajo central"]
   E["Microsoft Entra ID<br/>Identidad de la cuenta de servicio"]
   A -- "sube el .pbix" --> SP
+  A -- "o lo copia para reemplazar" --> CF
   A -- "pide publicar" --> PA
   T -- "aprueba y supervisa" --> PA
   PA -- "solicita publicación y enlace" --> S
-  S -- "descarga el archivo" --> SP
-  S -- "importa el informe y crea el enlace" --> PBI
+  PBI -- "toma el archivo" --> SP
+  S -- "toma el archivo" --> CF
+  S -- "importa, sube con reemplazo y crea el enlace" --> PBI
   S -- "obtiene tokens" --> E
   R -- "abre el enlace público" --> PBI
 ```
@@ -262,6 +276,7 @@ flowchart LR
     Q[("Cola de trabajos<br/>SQLite")]
     K[("Configuración y sesiones<br/>config.json · .cache · .secrets")]
     D["Portal de documentación<br/>/docs"]
+    CF[("Carpeta compartida<br/>y Papelera")]
   end
   subgraph M365["Microsoft 365 (nube)"]
     SP["SharePoint<br/>Microsoft Graph"]
@@ -273,15 +288,16 @@ flowchart LR
   API --- Q
   API --- K
   API --- D
-  API -- "descarga .pbix" --> SP
-  API -- "importa y ubica en carpeta" --> PBI
+  API --- CF
+  API -- "localiza el .pbix" --> SP
+  API -- "importa desde SharePoint o sube con reemplazo" --> PBI
   API -- "crea o reutiliza el enlace" --> POR
   API -- "tokens (MSAL)" --> E
 ```
 
-### 13.3 Secuencia de una publicación (UML)
+### 13.3 Secuencias de una publicación (UML)
 
-La API responde al instante con un número de trabajo (202) y publica en segundo plano. El cliente consulta hasta que el trabajo termina.
+La API responde al instante con un número de trabajo (202) y publica en segundo plano. El cliente consulta hasta que el trabajo termina. Desde SharePoint, Power BI toma el archivo de la biblioteca:
 
 ```mermaid
 sequenceDiagram
@@ -292,20 +308,49 @@ sequenceDiagram
   participant Q as Cola de trabajos
   participant S as SharePoint
   participant P as Power BI
-  F->>G: Publicar un .pbix (ID del archivo)
-  G->>A: POST /api/v1/publications
+  F->>G: Importar un .pbix desde SharePoint (ID del archivo)
+  G->>A: POST /api/v1/sharepoint-imports
   A->>A: Filtro de IP, usuario y reglas del archivo
   A->>Q: Crear trabajo (Queued)
   A-->>F: 202 Accepted + jobId + Location
   Q->>A: Proceso en segundo plano toma el trabajo (Running)
-  A->>S: Descargar el .pbix
-  A->>P: Importar en la carpeta del área
+  A->>S: Localizar el .pbix
+  A->>P: Importar desde SharePoint en la carpeta del área
+  P->>S: Tomar el archivo
   loop Hasta que termine
     F->>A: GET /publications/{jobId}
     A-->>F: 202 en curso o 200 terminado
   end
   A->>S: Registrar el resultado en el archivo
   A-->>F: 200 Succeeded (informe) o Failed (código de error)
+```
+
+Desde la carpeta compartida, el servicio espera a que termine la copia, sube el archivo (por bloques de 2 MB, 20 en paralelo, si pesa 1 GB o más), reemplaza el informe y mueve el archivo a la Papelera:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Analista o TI
+  participant C as Carpeta compartida
+  participant F as Flujo o cliente
+  participant A as API PbixWebPublisher
+  participant Q as Cola de trabajos
+  participant P as Power BI
+  U->>C: Copia el .pbix en la carpeta de su área
+  F->>A: POST /api/v1/shared-folder-uploads (ruta del archivo)
+  A->>A: Filtro de IP, usuario, ruta segura y reglas del archivo
+  A->>Q: Crear trabajo (Queued)
+  A-->>F: 202 Accepted + jobId + Location
+  Q->>A: Proceso en segundo plano toma el trabajo (Running)
+  A->>C: Esperar a que termine la copia
+  A->>P: Subir el archivo (1 GB o más: bloques de 2 MB, 20 en paralelo)
+  A->>P: Importar con «crear o reemplazar» en la carpeta del área
+  P-->>A: Mismo informe, mismo ID y mismo enlace
+  A->>C: Mover el archivo a la Papelera (prefijo de fecha)
+  loop Hasta que termine
+    F->>A: GET /publications/{jobId}
+    A-->>F: 202 en curso o 200 terminado
+  end
 ```
 
 ### 13.4 Estados de un trabajo (UML)
@@ -392,6 +437,8 @@ Las versiones exactas están en `requirements.txt` y en la sección «Stack téc
 | La API de carpetas de Fabric cambia (versión preliminar) | Podría fallar la ubicación en carpetas. | Aislada en su adaptador; validar en cada actualización. |
 | Un enlace público se comparte más de lo previsto | Información visible en internet. | Aprobación de TI, lista blanca, política desactivada por defecto y registro de cada enlace. |
 | Falla el servidor | El servicio no está disponible. | Reinicio automático; reinstalación con la guía de despliegue. |
+| Un informe tiene duplicados creados desde SharePoint | La actualización desde la carpeta compartida se rechaza: Power BI no sabe cuál reemplazar. | El mensaje lo explica; se eliminan los duplicados y cada informe se publica siempre por la misma vía. |
+| La Papelera de la carpeta compartida ocupa disco | Archivos de hasta ~2 GB se guardan 90 días. | Ubicación y días de retención configurables (`sharedFolder`); se vacía sola. |
 
 ---
 

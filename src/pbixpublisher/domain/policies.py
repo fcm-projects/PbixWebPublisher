@@ -48,8 +48,8 @@ class PublicationPolicy:
         if sizeBytes >= self.maxSizeBytes:
             raise PolicyViolationError(
                 f"'{fileName}' pesa {sizeBytes / (1024 * 1024):,.1f} MB y supera el límite permitido "
-                f"({self.maxSizeBytes / (1024 * 1024):,.0f} MB). Con licencia Pro el límite es menor a 1 GB; "
-                "con Premium por usuario o capacidad Premium/Fabric puede elevarse hasta 10 GB (policy.maxSizeMb)."
+                f"({self.maxSizeBytes / (1024 * 1024):,.0f} MB, policy.maxSizeMb). Reduzca el modelo "
+                "(columnas, historia o tablas de fechas automáticas que no se usan)."
             )
 
     @staticmethod

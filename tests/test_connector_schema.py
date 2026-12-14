@@ -86,21 +86,37 @@ class ConnectorSchemaTests(unittest.TestCase):
         publisher.failFor = {"Falla"}
         client = TestClient(createApp(ApiServices(submit, store, dispatcher, ApiKeyAuthenticator(["clave-1"]), "1.0.0",
                                                   publicBaseUrl="http://servidor:8443", retryAfterSeconds=1)))
-        accepted = client.post("/api/v1/publications", json={"file": {"listItemId": 7}}, headers=HEADERS)
-        self.record("post", "/publications", accepted)
+        accepted = client.post("/api/v1/sharepoint-imports", json={"file": {"listItemId": 7}}, headers=HEADERS)
+        self.record("post", "/sharepoint-imports", accepted)
         jobId = accepted.json()["jobId"]
         self.record("get", "/publications/{jobId}/operation", client.get(f"/api/v1/publications/{jobId}/operation", headers=HEADERS))
-        failed = client.post("/api/v1/publications", json={"file": {"listItemId": 9}}, headers=HEADERS).json()["jobId"]
+        failed = client.post("/api/v1/sharepoint-imports", json={"file": {"listItemId": 9}}, headers=HEADERS).json()["jobId"]
         self.waitFinal(client, jobId)
         self.waitFinal(client, failed)
         for job in (jobId, failed):
             self.record("get", "/publications/{jobId}", client.get(f"/api/v1/publications/{job}", headers=HEADERS))
             self.record("get", "/publications/{jobId}/operation", client.get(f"/api/v1/publications/{job}/operation", headers=HEADERS))
         for body in ({"file": {"listItemId": 8}}, {"file": {}}, {"file": {"listItemId": 99}}):
-            self.record("post", "/publications", client.post("/api/v1/publications", json=body, headers=HEADERS))
+            self.record("post", "/sharepoint-imports", client.post("/api/v1/sharepoint-imports", json=body, headers=HEADERS))
         self.record("get", "/publications", client.get("/api/v1/publications?limit=10", headers=HEADERS))
         self.record("get", "/publications/{jobId}", client.get("/api/v1/publications/no-existe", headers=HEADERS))
         self.record("get", "/health", client.get("/api/v1/health"))
+        self.assertEqual(self.issues, [])
+
+    def testSharedFolderResponsesMatchTheDefinition(self):
+        from test_shared_folder import buildApi, makeFolder
+
+        client, store, dispatcher, *_ = buildApi(makeFolder())
+        self.addCleanup(dispatcher.shutdown)
+        accepted = client.post("/api/v1/shared-folder-uploads", json={"filePath": "Comercial/Ventas.pbix"}, headers=HEADERS)
+        self.record("post", "/shared-folder-uploads", accepted)
+        jobId = accepted.json()["jobId"]
+        self.waitFinal(client, jobId)
+        self.record("get", "/publications/{jobId}", client.get(f"/api/v1/publications/{jobId}", headers=HEADERS))
+        for body in ({"filePath": "../x.pbix"}, {"filePath": "Comercial/NoExiste.pbix"}):
+            self.record("post", "/shared-folder-uploads", client.post("/api/v1/shared-folder-uploads", json=body, headers=HEADERS))
+        reportId = store.get(jobId).reportId
+        self.record("post", "/public-links/{reportId}", client.post(f"/api/v1/public-links/{reportId}", headers=HEADERS))
         self.assertEqual(self.issues, [])
 
     def testPublicLinkResponsesMatchTheDefinition(self):

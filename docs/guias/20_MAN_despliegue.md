@@ -34,7 +34,7 @@ La API usa **dos identidades**: la cuenta de Windows ejecuta el proceso; la cuen
 | Sistema operativo | Windows 10/11 o Windows Server 2016 o superior, de 64 bits. |
 | Permisos | Administrador local para registrar las tareas, otorgar derechos y crear la regla del firewall. |
 | Python | 3.13 o 3.14 de 64 bits, instalado con «Install for all users». |
-| Conectividad saliente HTTPS (443) | `login.microsoftonline.com`, `api.powerbi.com`, `app.powerbi.com`, `*.analysis.windows.net`, `api.fabric.microsoft.com`, `graph.microsoft.com`, `<tenant>.sharepoint.com` y `*.blob.core.windows.net`. Durante la instalación, `pypi.org` y `files.pythonhosted.org`. |
+| Conectividad saliente HTTPS (443) | `login.microsoftonline.com`, `api.powerbi.com`, `app.powerbi.com`, `*.analysis.windows.net`, `api.fabric.microsoft.com`, `graph.microsoft.com` y `<tenant>.sharepoint.com`. Durante la instalación, `pypi.org` y `files.pythonhosted.org`. |
 | Puerto | 8443 libre (configurable en `api.port`). |
 | Puerta de enlace | Puerta de enlace de datos local en modo estándar, en el mismo servidor, si se usará el conector de Power Automate. |
 
@@ -109,7 +109,7 @@ notepad .\config.json
 > [!CAUTION]
 > No edites `config.json` con `Set-Content` de PowerShell 5.1: agrega una marca invisible (BOM) que la API no acepta.
 
-Claves mínimas: `workspaceId`, `auth.tenantId`, `auth.clientId`, `auth.delegatedUsername`, `sharepoint.siteUrl`, `sharepoint.libraryName` y las de la sección 4. Todas las claves se describen en la [referencia](30_REF_api.md#9-configuración).
+Claves mínimas: `workspaceId`, `auth.tenantId`, `auth.clientId`, `auth.delegatedUsername`, `sharepoint.siteUrl`, `sharepoint.libraryName` y las de la sección 4. Para usar la carpeta compartida (actualizar informes sin duplicarlos), además `sharedFolder.path` (en el servidor, `C:\Despliegue\PbixCarpetaCompartida`); vacío, el modo queda desactivado. Todas las claves se describen en la [referencia](30_REF_api.md#9-configuración).
 
 ```powershell
 pbix check-config
@@ -133,6 +133,14 @@ foreach ($folder in ".secrets", ".cache") {
   New-Item -ItemType Directory -Force $folder | Out-Null
   icacls $folder /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "${cuenta}:(OI)(CI)M"
 }
+```
+
+4. Si se usará la carpeta compartida, créala y da a la cuenta permiso de modificación (el servicio lee los archivos y los mueve a la Papelera). Quién más puede escribir en ella, y si se comparte en la red, lo define TI:
+
+```powershell
+$carpeta = "C:\Despliegue\PbixCarpetaCompartida"
+New-Item -ItemType Directory -Force $carpeta | Out-Null
+icacls $carpeta /grant "${cuenta}:(OI)(CI)M"
 ```
 
 Una cuenta de dominio cuya contraseña caduca por política dejaría la tarea sin arrancar. Sin el derecho de proceso por lotes, la tarea queda en *Listo* sin ejecutarse (error 2147943785).
@@ -243,7 +251,7 @@ Get-Service PBIEgwService | Select-Object Status, StartType
 
 **3. Recuperación automática.** Finaliza los procesos `python.exe` de la API en el Administrador de tareas. En un máximo de cinco minutos debe haber un proceso nuevo (compruébalo con el paso 1).
 
-**4. Prueba funcional.** Colección de Postman, pasos 0.1 y 1.1 a 1.3 (ver la [guía de Postman](31_MAN_coleccion-postman.md)).
+**4. Prueba funcional.** Colección de Postman: 0.1, la subcarpeta 1.1 (o 1.2 para la carpeta compartida) y 2.1 (ver la [guía de Postman](31_MAN_coleccion-postman.md)).
 
 **5. Log.** Sin `-Encoding UTF8`, PowerShell 5.1 muestra mal los acentos:
 
@@ -321,6 +329,8 @@ Copy-Item "$bk\*" $app -Recurse -Force
 | Desde la VPN no conecta por el nombre corto | La VPN no agrega el sufijo del dominio | Usar el nombre completo del servidor. |
 | `/health` con `"status": "degraded"` | Sesión de Microsoft 365 vencida | Ejecutar el comando que indica `/health` (`pbix login` o `pbix login --portal`). |
 | El log muestra «pÃºblico» | PowerShell 5.1 lee el log como ANSI | `Get-Content` con `-Encoding UTF8`; el archivo está bien. |
+| `shared-folder-uploads` responde 400 `Configuration` | La carpeta compartida no está configurada o no existe | Configurar `sharedFolder.path`, crear la carpeta y reiniciar; `check-config` muestra `"exists"`. |
+| El archivo publicado no pasa a la Papelera | La cuenta del servicio no puede modificar la carpeta (el log dice «no se pudo liberar») | Darle permiso de modificación con `icacls` (5.4). |
 | Windows ofreció permitir Python en la red | Esa regla abre el puerto a todos | Desactivarla (ver la [guía de operación](21_MAN_operacion.md#receta-8-dar-o-quitar-acceso-a-un-equipo)). |
 
 ---

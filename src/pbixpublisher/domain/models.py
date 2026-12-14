@@ -1,18 +1,31 @@
 """Entidades del dominio: no dependen de Power BI, HTTP ni almacenamiento."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from pathlib import Path
+
+
+class SourceKind(str, Enum):
+    """Origen del .pbix; cada origen tiene su propio modo de publicación.
+
+    SHAREPOINT:    Power BI importa el archivo desde la biblioteca de SharePoint (crea un informe nuevo).
+    SHARED_FOLDER: el servicio sube el archivo de la carpeta compartida del servidor (reemplaza el informe
+                   con el mismo nombre si ya existe, conservando su ID y su enlace público).
+    """
+
+    SHAREPOINT = "SharePoint"
+    SHARED_FOLDER = "SharedFolder"
 
 
 @dataclass(frozen=True)
 class PbixPackage:
     """Archivo .pbix entregado por un área, listo para publicarse.
 
-    filePath:          copia local del archivo; el contenido no se carga en memoria
-                       (los .pbix pueden superar 1 GB).
+    sourceKind: origen del archivo; decide cómo se publica.
+    filePath:   ruta local del archivo (solo carpeta compartida; el servicio lo sube a Power BI).
+    siteUrl, listId, listItemId: sitio, biblioteca (ID de lista) y elemento del archivo en SharePoint
+                (solo SharePoint; Power BI lo importa desde ahí sin que el servicio lo descargue).
     targetWorkspaceId: área de trabajo destino; la solución publica solo en el área central de TI,
                        por lo que normalmente es None y se usa la de la configuración.
     targetFolderName:  carpeta del área dentro del área de trabajo (espejo de su carpeta en SharePoint);
@@ -24,17 +37,19 @@ class PbixPackage:
 
     fileName: str
     displayName: str
-    filePath: Path
+    sizeBytes: int
     sourceUri: str
+    siteUrl: str | None = None
+    listId: str | None = None
+    listItemId: str | None = None
     targetWorkspaceId: str | None = None
     sourceItemId: str | None = None
     contentTag: str | None = None
     changeSummary: str | None = None
     targetFolderName: str | None = None
-
-    @property
-    def sizeBytes(self) -> int:
-        return Path(self.filePath).stat().st_size
+    targetSubfolders: tuple[str, ...] = ()  # subcarpetas bajo la del área (solo si sharePoint.mirrorSubfolders)
+    sourceKind: SourceKind = SourceKind.SHAREPOINT
+    filePath: str | None = None
 
     @property
     def sizeMb(self) -> float:
@@ -67,12 +82,18 @@ class PublicEmbedLink:
 class PublicationResult:
     """Resultado de publicar un .pbix en el área de trabajo.
 
-    existingLink: enlace público ya registrado para el informe (la republicación conserva el ID del
-                  informe, por lo que el enlace sigue vigente). La publicación nunca crea enlaces.
+    existingLink: enlace público ya registrado para el informe publicado, si lo tiene.
+                  La publicación nunca crea enlaces.
+    existingReportIds: informes con el mismo nombre que ya había en el área antes de publicar.
+    duplicateCreated:  True si quedó un informe nuevo junto a los que ya existían (importación desde SharePoint).
+    notice:            aviso en español cuando ya existía un informe con el mismo nombre (duplicado o reemplazo).
     """
 
     report: PublishedReport
     existingLink: PublicEmbedLink | None = None
+    existingReportIds: tuple[str, ...] = ()
+    duplicateCreated: bool = False
+    notice: str | None = None
 
 
 @dataclass(frozen=True)
@@ -128,21 +149,29 @@ class FileReference:
 
 @dataclass(frozen=True)
 class PublicationRequest:
-    """workspaceId se conserva por compatibilidad: si se envía, debe ser el área central de TI."""
+    """workspaceId se conserva por compatibilidad: si se envía, debe ser el área central de TI.
+
+    reference:        archivo en SharePoint (modo SharePoint).
+    sharedFolderPath: ruta relativa dentro de la carpeta compartida, p. ej. "Comercial/Ventas.pbix"
+                      (modo carpeta compartida; en ese caso reference queda vacía).
+    """
 
     reference: FileReference
     workspaceId: str | None = None
     changeSummary: str | None = None
     requestedBy: str | None = None
     callbackUrl: str | None = None
+    sharedFolderPath: str | None = None
 
 
 @dataclass(frozen=True)
 class SourceFile:
-    """Archivo .pbix ya localizado en SharePoint (todavía sin descargar).
+    """Archivo .pbix ya localizado en su origen (SharePoint o carpeta compartida).
 
-    areaFolder: carpeta de primer nivel de la biblioteca que contiene el archivo (la carpeta del área);
-                None si el archivo está en la raíz de la biblioteca.
+    areaFolder: carpeta de primer nivel que contiene el archivo (la carpeta del área);
+                None si el archivo está en la raíz de la biblioteca o de la carpeta compartida.
+    En la carpeta compartida: siteUrl, libraryName, driveId y webUrl quedan vacíos; itemId es la ruta relativa
+    normalizada (identifica el archivo para no encolarlo dos veces) y localPath, su ruta en el servidor.
     """
 
     siteUrl: str
@@ -155,7 +184,11 @@ class SourceFile:
     webUrl: str
     listItemId: str | None = None
     areaFolder: str | None = None
-    publishedReportId: str | None = None  # columna del archivo escrita por una publicación anterior
+    publishedReportId: str | None = None
+    folderPath: tuple[str, ...] = ()       # todas las carpetas desde la raíz de la biblioteca; folderPath[0] es el área
+    listId: str | None = None              # ID de la lista de SharePoint de la biblioteca (importación en Power BI)
+    kind: SourceKind = SourceKind.SHAREPOINT
+    localPath: str | None = None           # ruta en el servidor (solo carpeta compartida)
 
     @property
     def displayName(self) -> str:
@@ -185,6 +218,9 @@ class PublicationJob:
     iframeHtml: str | None = None
     errorCode: str | None = None
     errorMessage: str | None = None
+    existingReportIds: list[str] = field(default_factory=list)  # informes con el mismo nombre previos a publicar
+    duplicateCreated: bool = False
+    notice: str | None = None
 
     def applyResult(self, result: PublicationResult) -> None:
         self.reportId = result.report.reportId
@@ -193,3 +229,6 @@ class PublicationJob:
         self.reportWebUrl = result.report.webUrl
         self.publicUrl = result.existingLink.url if result.existingLink else None
         self.iframeHtml = result.existingLink.iframeHtml if result.existingLink else None
+        self.existingReportIds = list(result.existingReportIds)
+        self.duplicateCreated = result.duplicateCreated
+        self.notice = result.notice

@@ -31,7 +31,7 @@ BODY = {"file": {"listItemId": 7}, "changeSummary": "Nueva medida"}
 class PublicationEndpointTests(unittest.TestCase):
     def testAsyncPatternFromSubmitToResult(self):
         client, store, dispatcher = buildClient()
-        response = client.post("/api/v1/publications", json=BODY, headers=HEADERS)
+        response = client.post("/api/v1/sharepoint-imports", json=BODY, headers=HEADERS)
         self.assertEqual(response.status_code, 202)
         job = response.json()
         self.assertEqual(response.headers["Location"],
@@ -56,46 +56,46 @@ class PublicationEndpointTests(unittest.TestCase):
 
     def testMakePublicTrueIsRejectedWithGuidance(self):
         client, store, dispatcher = buildClient()
-        response = client.post("/api/v1/publications", json={**BODY, "makePublic": True}, headers=HEADERS)
+        response = client.post("/api/v1/sharepoint-imports", json={**BODY, "makePublic": True}, headers=HEADERS)
         self.assertEqual(response.status_code, 400)
         error = response.json()["error"]
         self.assertEqual(error["code"], "InvalidRequest")
         self.assertIn("/api/v1/public-links", error["message"])
         self.assertEqual(client.get("/api/v1/publications", headers=HEADERS).json()["count"], 0, "no crea trabajo")
         for harmless in (False, None):  # equivalen a solo publicar: se aceptan
-            accepted = client.post("/api/v1/publications", json={**BODY, "makePublic": harmless}, headers=HEADERS)
+            accepted = client.post("/api/v1/sharepoint-imports", json={**BODY, "makePublic": harmless}, headers=HEADERS)
             self.assertEqual(accepted.status_code, 202, harmless)
         self.assertNotIn("makePublic", json.dumps(client.get("/openapi.json").json()), "no se documenta")
         dispatcher.shutdown()
 
     def testOperationReturns202WhileRunning(self):
         client, store, dispatcher = buildClient(delay=0.5)
-        job = client.post("/api/v1/publications", json=BODY, headers=HEADERS).json()
+        job = client.post("/api/v1/sharepoint-imports", json=BODY, headers=HEADERS).json()
         running = client.get(f"/api/v1/publications/{job['jobId']}/operation", headers=HEADERS)
         self.assertEqual(running.status_code, 202)
         self.assertIn("Location", running.headers)
-        duplicate = client.post("/api/v1/publications", json=BODY, headers=HEADERS).json()
+        duplicate = client.post("/api/v1/sharepoint-imports", json=BODY, headers=HEADERS).json()
         self.assertTrue(duplicate["isDuplicate"])
         self.assertEqual(duplicate["jobId"], job["jobId"])
         dispatcher.shutdown()
 
     def testErrorMapping(self):
         client, store, dispatcher = buildClient()
-        self.assertEqual(client.post("/api/v1/publications", json={"file": {}}, headers=HEADERS).status_code, 400)
-        notFound = client.post("/api/v1/publications", json={"file": {"listItemId": 999}}, headers=HEADERS)
+        self.assertEqual(client.post("/api/v1/sharepoint-imports", json={"file": {}}, headers=HEADERS).status_code, 400)
+        notFound = client.post("/api/v1/sharepoint-imports", json={"file": {"listItemId": 999}}, headers=HEADERS)
         self.assertEqual((notFound.status_code, notFound.json()["error"]["code"]), (404, "SourceNotFound"))
-        notPbix = client.post("/api/v1/publications", json={"file": {"listItemId": 8}}, headers=HEADERS)
+        notPbix = client.post("/api/v1/sharepoint-imports", json={"file": {"listItemId": 8}}, headers=HEADERS)
         self.assertEqual((notPbix.status_code, notPbix.json()["error"]["code"]), (422, "PolicyViolation"))
-        badWorkspace = client.post("/api/v1/publications", json={**BODY, "workspaceId": "Comercial"}, headers=HEADERS)
+        badWorkspace = client.post("/api/v1/sharepoint-imports", json={**BODY, "workspaceId": "Comercial"}, headers=HEADERS)
         self.assertEqual(badWorkspace.status_code, 422)
-        self.assertEqual(client.post("/api/v1/publications", json={"changeSummary": "sin archivo"}, headers=HEADERS).status_code, 422)
+        self.assertEqual(client.post("/api/v1/sharepoint-imports", json={"changeSummary": "sin archivo"}, headers=HEADERS).status_code, 422)
         self.assertEqual(client.get("/api/v1/publications/no-existe", headers=HEADERS).status_code, 404)
         dispatcher.shutdown()
 
     def testApiKeyRequiredButHealthIsPublic(self):
         client, store, dispatcher = buildClient()
-        self.assertEqual(client.post("/api/v1/publications", json=BODY).status_code, 401)
-        self.assertEqual(client.post("/api/v1/publications", json=BODY, headers={"X-Api-Key": "mala"}).status_code, 401)
+        self.assertEqual(client.post("/api/v1/sharepoint-imports", json=BODY).status_code, 401)
+        self.assertEqual(client.post("/api/v1/sharepoint-imports", json=BODY, headers={"X-Api-Key": "mala"}).status_code, 401)
         health = client.get("/api/v1/health")
         self.assertEqual((health.status_code, health.json()["version"]), (200, "1.0.0"))
         self.assertEqual(client.get("/openapi.json").json()["info"]["title"], "PbixWebPublisher API")
@@ -159,7 +159,7 @@ class EntraAuthenticationTests(unittest.TestCase):
 
     def testValidTokenWithRoleOrScope(self):
         client, store, dispatcher = buildClient(self.authenticator)
-        accepted = client.post("/api/v1/publications", json=BODY, headers=self.token())
+        accepted = client.post("/api/v1/sharepoint-imports", json=BODY, headers=self.token())
         self.assertEqual(accepted.status_code, 202)
         self.assertEqual(accepted.json()["requestedBy"], "bot@contoso.com")
         delegated = self.token(roles=None, scp="Publications.Submit User.Read")

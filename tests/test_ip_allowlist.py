@@ -148,7 +148,7 @@ class MiddlewareTests(unittest.TestCase):
     def testAllowedIpsReachTheApiAndOthersGet403BeforeAuthentication(self):
         self.assertEqual(self.client("10.10.1.25").get("/api/v1/health").status_code, 200)
         self.assertEqual(self.client("10.10.2.40").post(
-            "/api/v1/publications", json={"file": {"listItemId": 7}}, headers=AUTH).status_code, 202)
+            "/api/v1/sharepoint-imports", json={"file": {"listItemId": 7}}, headers=AUTH).status_code, 202)
         self.assertEqual(self.client("127.0.0.1").get("/api/v1/health").status_code, 200, "puerta de enlace")
         with self.assertLogs("pbixpublisher.api", "WARNING") as logs:
             denied = self.client("192.168.5.9").get("/api/v1/publications", headers=AUTH)
@@ -255,7 +255,7 @@ class ConfigurationTests(unittest.TestCase):
 
         path = self.configPath()
         data = json.loads(path.read_text(encoding="utf-8"))
-        data["jobs"].update(databasePath=str(path.parent / "jobs.db"), workDir=str(path.parent / "work"),
+        data["jobs"].update(databasePath=str(path.parent / "jobs.db"),
                             lockFile=str(path.parent / "api.lock"))
         path.write_text(json.dumps(data), encoding="utf-8")
         # Sin red: el cliente de MSAL consultaría al inquilino de Entra ID al crearse.

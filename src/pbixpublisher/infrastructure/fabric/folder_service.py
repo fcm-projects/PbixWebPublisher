@@ -51,6 +51,39 @@ class FabricWorkspaceFolderService(IWorkspaceFolderService):
                 raise
             return response.json()["id"]
 
+    def findChildFolderId(self, workspaceId: str, parentFolderId: str, folderName: str) -> str | None:
+        key = folderName.strip().casefold()
+        for folder in self._iterate(f"/workspaces/{workspaceId}/folders",
+                                    {"rootFolderId": parentFolderId, "recursive": "false"}):
+            # Se valida el padre por si el servicio devolviera más niveles de los pedidos.
+            if (str(folder.get("parentFolderId") or "").lower() == parentFolderId.lower()
+                    and str(folder.get("displayName", "")).strip().casefold() == key):
+                return folder["id"]
+        return None
+
+    def createChildFolder(self, workspaceId: str, parentFolderId: str, folderName: str) -> str:
+        with self._createLock:
+            existing = self.findChildFolderId(workspaceId, parentFolderId, folderName)
+            if existing:
+                return existing
+            try:
+                response = self.fabricClient.request(
+                    "POST", f"/workspaces/{workspaceId}/folders",
+                    json={"displayName": folderName.strip(), "parentFolderId": parentFolderId},
+                )
+            except ExternalApiError as error:
+                if error.statusCode == 409 or FOLDER_NAME_IN_USE in str(error):
+                    existing = self.findChildFolderId(workspaceId, parentFolderId, folderName)
+                    if existing:
+                        return existing
+                raise
+            return response.json()["id"]
+
+    def descendantFolderIds(self, workspaceId: str, rootFolderId: str) -> set[str]:
+        return {str(folder["id"]).lower() for folder in self._iterate(
+            f"/workspaces/{workspaceId}/folders", {"rootFolderId": rootFolderId, "recursive": "true"})
+            if folder.get("id") and str(folder["id"]).lower() != rootFolderId.lower()}
+
     def findItemFolders(self, workspaceId: str, displayName: str) -> list[str | None]:
         key = displayName.strip().casefold()
         folders: list[str | None] = []
@@ -59,6 +92,11 @@ class FabricWorkspaceFolderService(IWorkspaceFolderService):
                 if str(item.get("displayName", "")).strip().casefold() == key:
                     folders.append(item.get("folderId") or None)
         return folders
+
+    def findReportIds(self, workspaceId: str, displayName: str) -> list[str]:
+        key = displayName.strip().casefold()
+        return [str(item["id"]) for item in self._iterate(f"/workspaces/{workspaceId}/items", {"type": "Report"})
+                if item.get("id") and str(item.get("displayName", "")).strip().casefold() == key]
 
     def _iterate(self, path: str, params: dict | None = None) -> Iterator[dict]:
         """Recorre las páginas de la API de Fabric (continuationUri / continuationToken)."""

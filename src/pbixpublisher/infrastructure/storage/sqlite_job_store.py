@@ -13,7 +13,7 @@ from dataclasses import asdict, fields
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ...domain.models import FileReference, JobStatus, PublicationJob, PublicationRequest, SourceFile
+from ...domain.models import FileReference, JobStatus, PublicationJob, PublicationRequest, SourceFile, SourceKind
 from ...domain.ports import IJobStore
 
 SCHEMA = """
@@ -50,6 +50,13 @@ def jobToDict(job: PublicationJob) -> dict:
     return data
 
 
+def _sourceFile(data: dict) -> SourceFile:
+    values = _known(SourceFile, data)
+    values["folderPath"] = tuple(values.get("folderPath") or ())  # JSON guarda la tupla como lista
+    values["kind"] = SourceKind(values.get("kind") or SourceKind.SHAREPOINT.value)  # trabajos previos: SharePoint
+    return SourceFile(**values)
+
+
 def _known(cls, values: dict) -> dict:
     """Ignora los campos que el modelo actual no reconoce, para tolerar bases creadas con otra versión."""
     names = {item.name for item in fields(cls)}
@@ -64,7 +71,7 @@ def jobFromDict(data: dict) -> PublicationJob:
             **_known(PublicationJob, data),
             "status": JobStatus(data["status"]),
             "request": PublicationRequest(**requestData),
-            "sourceFile": SourceFile(**_known(SourceFile, data["sourceFile"])),
+            "sourceFile": _sourceFile(data["sourceFile"]),
             "createdAt": _fromIso(data["createdAt"]),
             "startedAt": _fromIso(data.get("startedAt")),
             "finishedAt": _fromIso(data.get("finishedAt")),

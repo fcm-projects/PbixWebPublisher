@@ -121,7 +121,9 @@ class ContainerTests(unittest.TestCase):
         self.assertEqual((portal.clientId, portal.loginCommand), (POWERBI_POWERSHELL, "login --portal"))
         self.assertEqual(principal.clientId, MAIN_CLIENT)
         self.assertIs(container.embedService().httpClient.tokenProvider, portal)
-        self.assertIs(container.reportPublisher().httpClient.tokenProvider, principal, "la API oficial no cambia")
+        publisher = container.reportPublisher()
+        self.assertIs(publisher.portalClient.tokenProvider, portal, "la importación desde SharePoint usa la sesión del portal")
+        self.assertIs(publisher.apiClient.tokenProvider, principal, "la API oficial no cambia")
 
     def testWithoutPortalAuthTheRecipeKeepsTheMainSession(self):
         container = Container(loadSettings(writeConfig(self.tempDir)))

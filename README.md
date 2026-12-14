@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Publica en Power BI archivos <code>.pbix</code> de SharePoint y administra sus enlaces de «Publicar en la web» con una API REST.</strong><br>
+  <strong>Publica en Power BI archivos <code>.pbix</code> de SharePoint o de una carpeta compartida y administra sus enlaces de «Publicar en la web» con una API REST.</strong><br>
   Pensada para usarse desde Power Automate y Power Apps mediante un conector personalizado.
 </p>
 
@@ -26,13 +26,17 @@ PbixWebPublisher es un servicio interno que hace ese trabajo:
 
 1. El analista guarda su `.pbix` en la carpeta de su área en una biblioteca de SharePoint.
 2. Un flujo (o una aplicación) pide la publicación enviando **solo una referencia** al archivo.
-3. El servicio descarga el archivo directamente de SharePoint y lo importa en un área de trabajo central de Power BI, en una carpeta que replica la del área. Luego escribe el resultado en el propio archivo.
-4. El enlace público se pide **por separado**, para que pase por una aprobación propia. El servicio lo crea, o reutiliza el existente, y lo registra.
+3. Power BI importa el archivo directamente desde SharePoint en un área de trabajo central, en una carpeta que replica la del área. El servicio escribe el resultado en el propio archivo.
+4. Para **actualizar** un informe sin duplicarlo, el archivo se copia en una carpeta compartida del servidor: el servicio lo sube con «crear o reemplazar», el informe conserva su ID y su enlace público, y el archivo pasa a una Papelera.
+5. El enlace público se pide **por separado**, para que pase por una aprobación propia. El servicio lo crea, o reutiliza el existente, y lo registra.
 
 ## Funciones
 
 - **API asíncrona** (`202 Accepted` + `Location` + `Retry-After`) con cola de trabajos persistente en SQLite, que sobrevive a reinicios.
-- **Archivos grandes:** carga por bloques desde 1 GB; el archivo nunca pasa por Power Automate (hasta 10 GB).
+- **Dos modos de publicación:** desde SharePoint, Power BI importa el archivo sin que pase por el servidor; desde la carpeta compartida, el servicio lo sube y **reemplaza** el informe existente, conservando su ID y su enlace público.
+- **Archivos grandes:** hasta 10 GB y nunca por Power Automate. Desde la carpeta compartida, los de 1 GB o más se suben por bloques de 2 MB, 20 en paralelo, como el portal de Power BI.
+- **Aviso de duplicados:** si ya existía un informe con el mismo nombre, el resultado lo indica (`duplicateCreated`, `existingReportIds` y `notice`).
+- **Papelera:** los archivos publicados desde la carpeta compartida se mueven a `Papelera` con la fecha y hora delante del nombre y se borran solos a los 90 días (configurable).
 - **Un área de trabajo central y una carpeta por área**, con protección contra nombres repetidos entre áreas.
 - **Enlaces públicos a pedido:** lista blanca de informes, desactivados por defecto, reemplazo automático de enlaces eliminados en Power BI.
 - **Resultados en SharePoint:** columnas de estado en el archivo y listas opcionales de historial y de enlaces.
@@ -48,19 +52,23 @@ PbixWebPublisher es un servicio interno que hace ese trabajo:
 flowchart LR
   F["Flujo de Power Automate"] --> C["Conector personalizado"] --> G["Puerta de enlace de datos local"]
   G -- "HTTP (local)" --> API["API PbixWebPublisher<br/>servidor Windows"]
-  API -- "descarga el .pbix" --> SP["SharePoint (Graph)"]
-  API -- "importa en la carpeta del área" --> PBI["Power BI / Fabric"]
+  CF["Carpeta compartida<br/>del servidor"] -- "sube y reemplaza" --> API
+  API -- "lee y actualiza columnas" --> SP["SharePoint (Graph)"]
+  API -- "importa o sube en la carpeta del área" --> PBI["Power BI / Fabric"]
+  SP -. "Power BI importa el .pbix" .-> PBI
   API -- "crea o reutiliza el enlace" --> POR["Portal de Power BI<br/>Publicar en la web"]
   API -- "tokens (MSAL)" --> E["Microsoft Entra ID"]
 ```
 
 | Método y ruta | Uso |
 |---|---|
-| `POST /api/v1/publications` | Publicar un archivo en el área de trabajo → `202` con un trabajo |
+| `POST /api/v1/sharepoint-imports` | Importar un archivo de SharePoint en el área de trabajo → `202` con un trabajo |
+| `POST /api/v1/shared-folder-uploads` | Subir un archivo de la carpeta compartida; reemplaza el informe si existe → `202` con un trabajo |
 | `GET /api/v1/publications/{jobId}` | Estado del trabajo (`Queued`, `Running`, `Succeeded`, `Failed`) |
 | `GET /api/v1/publications/{jobId}/operation` | Consulta asíncrona que usa Power Automate |
 | `GET /api/v1/publications` | Trabajos recientes |
-| `POST /api/v1/public-links` | Crear o reutilizar el enlace público de un archivo publicado |
+| `POST /api/v1/public-links` | Crear o reutilizar el enlace público de un archivo de SharePoint publicado |
+| `POST /api/v1/public-links/{reportId}` | Crear o reutilizar el enlace público por ID de informe (lo publicado desde la carpeta) |
 | `GET /api/v1/public-links/{reportId}` | Enlace registrado de un informe |
 | `GET /api/v1/health` | Estado del servicio y de sus sesiones (sin autenticación) |
 
@@ -71,7 +79,7 @@ Requisitos: Windows 10/11 o Windows Server 2016+, Python 3.13 o 3.14 (64 bits), 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item config.example.json config.json      # completar inquilino, aplicación, área de trabajo y SharePoint
+Copy-Item config.example.json config.json      # completar inquilino, aplicación, área de trabajo, SharePoint y, si se usa, sharedFolder.path
 $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m pbixpublisher --config config.json check-config
 .\.venv\Scripts\python.exe -m pbixpublisher --config config.json user set --user conector --generate

@@ -17,7 +17,7 @@ OTHER_WORKSPACE = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 def makeSource(itemId="item-1", name="Ventas.pbix", size=100, tag="c1", folder="Comercial"):
     return SourceFile("https://contoso.sharepoint.com/sites/BI", "Reportes PBIX", "drive-1", itemId, name,
-                      size, tag, f"https://x/{name}", "7", folder)
+                      size, tag, f"https://x/{name}", "7", folder, listId="list-1")
 
 
 class FakeFolderService(IWorkspaceFolderService):
@@ -25,7 +25,7 @@ class FakeFolderService(IWorkspaceFolderService):
 
     def __init__(self, folders=None, items=None):
         self.folders = dict(folders or {})      # nombre -> id
-        self.items = list(items or [])          # (displayName, folderId | None)
+        self.items = list(items or [])          # (displayName, folderId | None[, reportId])
         self.created = []
         self.lock = threading.Lock()
 
@@ -48,7 +48,40 @@ class FakeFolderService(IWorkspaceFolderService):
 
     def findItemFolders(self, workspaceId, displayName):
         with self.lock:
-            return [folderId for name, folderId in self.items if name.casefold() == displayName.casefold()]
+            return [item[1] for item in self.items if item[0].casefold() == displayName.casefold()]
+
+    def findReportIds(self, workspaceId, displayName):
+        with self.lock:
+            return [item[2] for item in self.items if len(item) > 2 and item[0].casefold() == displayName.casefold()]
+
+    # Subcarpetas: (parentId, nombre) -> id
+    def findChildFolderId(self, workspaceId, parentFolderId, folderName):
+        with self.lock:
+            for (parent, name), folderId in getattr(self, "children", {}).items():
+                if parent == parentFolderId and name.casefold() == folderName.casefold():
+                    return folderId
+            return None
+
+    def createChildFolder(self, workspaceId, parentFolderId, folderName):
+        existing = self.findChildFolderId(workspaceId, parentFolderId, folderName)
+        if existing:
+            return existing
+        with self.lock:
+            self.children = getattr(self, "children", {})
+            folderId = f"{parentFolderId}/{folderName.casefold()}"
+            self.children[(parentFolderId, folderName)] = folderId
+            self.created.append(folderId)
+            return folderId
+
+    def descendantFolderIds(self, workspaceId, rootFolderId):
+        with self.lock:
+            found, frontier = set(), {rootFolderId}
+            children = getattr(self, "children", {})
+            while frontier:
+                nxt = {fid for (parent, _), fid in children.items() if parent in frontier}
+                found |= nxt
+                frontier = nxt
+            return {f.lower() for f in found}
 
 
 class FakeRepository(ISourceFileRepository):
@@ -56,7 +89,6 @@ class FakeRepository(ISourceFileRepository):
         self.files = {}  # listItemId -> SourceFile
         for listItemId, source in (files or {}).items():
             self.files[listItemId] = source
-        self.downloads = 0
         self.lock = threading.Lock()
 
     def resolve(self, reference):
@@ -65,13 +97,6 @@ class FakeRepository(ISourceFileRepository):
             raise SourceNotFoundError(f"No se encontró el {reference.describe()}.")
         return source
 
-    def download(self, sourceFile, targetDir):
-        Path(targetDir).mkdir(parents=True, exist_ok=True)
-        path = Path(targetDir) / sourceFile.fileName
-        path.write_bytes(b"x" * sourceFile.sizeBytes)
-        with self.lock:
-            self.downloads += 1
-        return path
 
 
 class SlowPublisher(IReportPublisher):
